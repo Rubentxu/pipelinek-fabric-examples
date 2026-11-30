@@ -11,7 +11,7 @@
     "network to github.com (clone) and to the package registries of the toolchain",
     "uv and git on the worker",
     "the image needs real-ci, REL_PUBLISH=true, a registry, a Python base image and crane",
-    "the tag needs real-ci, REL_PUSH_TAG=true, REL_TAG_REMOTE and the credential release-git"
+    "the tag needs real-ci, REL_PUSH_TAG=true, REL_TAG_REMOTE and the secret-text credentials release-git-user and release-git-password"
   ],
   "duration": {
     "quick": "about 1 minute, measured: developer profile, warm uv cache",

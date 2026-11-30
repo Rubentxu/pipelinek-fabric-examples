@@ -4,8 +4,17 @@
 # at, and the generator that writes the SBOM, pinned to a version. Overridable values are the ones
 # a run may set; every one has a safe public default. The default profile is quick, and the default
 # is to publish nothing and push no tag: the image needs real-ci, REL_PUBLISH=true and its registry
-# values; the pushed tag needs real-ci, REL_PUSH_TAG=true, REL_TAG_REMOTE and the credential
-# release-git (user and password). The script refuses before it builds when a value is missing.
+# values; the pushed tag needs real-ci, REL_PUSH_TAG=true, REL_TAG_REMOTE and the credentials below.
+# The script refuses before it builds when a value is missing.
+#
+# A secret is never a value of this file. The pushed tag binds two secret-text credentials, named
+# here by ID only and opened only inside the step that pushes; no other profile resolves them:
+#   release-git-user       secret text   the user name of the git remote
+#   release-git-password   secret text   its password or access token
+# They are two strings because the credential broker serves no user/password pair. Load each one
+# as a "Secret text" credential with that ID in the Jenkins credentials the job can see; for a
+# local `pipelinek run`, pipe each value on standard input to
+# `pipelinek credentials add --kind secret-text --from-stdin <id>`.
 #
 # The manifest names no template and no cluster: where the workers run is the operator's binding.
 metadata:
@@ -40,7 +49,7 @@ spec:
       description: "true appends the wheel to a base image and pushes it; only real-ci honours it"
     REL_PUSH_TAG:
       default: "false"
-      description: "true creates the annotated tag and pushes it with the credential release-git; only real-ci honours it"
+      description: "true creates the annotated tag and pushes it with the credentials release-git-user and release-git-password; only real-ci honours it"
     REL_TAG_REMOTE:
       default: ""
       description: "the https URL the tag is pushed to; required when pushing the tag"
