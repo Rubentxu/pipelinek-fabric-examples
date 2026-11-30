@@ -16,9 +16,11 @@
 // does not run says `NOT_RUN` and why.
 //
 // **Nothing is published unless the run declares it.** The image needs `REL_PUBLISH=true` and its
-// registry values; the pushed tag needs `REL_PUSH_TAG=true` and the credential `release-git`
-// (a user/password pair, bound only inside the step that pushes). Without them the stages say
-// NOT_RUN. The tag is annotated and created in the checkout; pushing it is the declared act.
+// registry values; the pushed tag needs `REL_PUSH_TAG=true` and two secret-text credentials,
+// `release-git-user` and `release-git-password`, bound only inside the step that pushes. They are
+// two strings and not one user/password pair because the credential broker serves no pair kind.
+// Without them the stages say NOT_RUN. The tag is annotated and created in the checkout; pushing
+// it is the declared act.
 //
 // **Product gap (declared, not simulated).** The SBOM is a build artifact: there is no step that
 // signs it or attaches it to the image as an attestation, and no step that creates a release page
@@ -26,6 +28,7 @@
 //
 // Run: pipelinek run release-sbom.pipeline.kts (with the manifest's values in the environment)
 
+import dev.rubentxu.pipeline.v2.dsl.StepSpec
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
@@ -260,8 +263,13 @@ pipeline {
             if (reason != null) {
                 sh("echo tag=NOT_RUN reason=$reason")
             } else {
-                // The credential exists only inside this block; it reaches git through the URL of one command.
-                withCredentials(dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.usernamePassword("release-git", "GIT_USER", "GIT_PASS")) {
+                // The credentials exist only inside this block; they reach git through the URL of one command.
+                withCredentials(
+                    listOf(
+                        StepSpec.CredentialsBinding.string("release-git-user", "GIT_USER"),
+                        StepSpec.CredentialsBinding.string("release-git-password", "GIT_PASS"),
+                    ),
+                ) {
                     sh(bash("""
                         set -eu
                         $loadEnv

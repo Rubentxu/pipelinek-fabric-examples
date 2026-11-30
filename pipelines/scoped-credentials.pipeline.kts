@@ -7,17 +7,19 @@
 //
 // **What it shows.** spring-petclinic is checked out at a pinned commit, a subset of its unit
 // suite runs, and its jar is packaged. Then:
-//   * `bind-check` binds a secret text and a username/password pair and proves, from inside the
-//     step, that (1) both are present, (2) neither value was written to the workspace (a leak scan
-//     of the files this run produced), and (3) only their LENGTH and the user name are printed;
+//   * `bind-check` binds a token and a registry login and proves, from inside the step, that (1)
+//     they are present, (2) neither the token nor the password was written to the workspace (a
+//     leak scan of the files this run produced), and (3) only their LENGTH is printed;
 //   * the next step proves the binding is gone: the variables are not in its environment;
-//   * `push` (declared, off by default) logs in to the registry with the pair, appends the jar to a
+//   * `push` (declared, off by default) logs in to the registry with the login, appends the jar to a
 //     base image and pushes it, with the password reaching `crane` on a pipe and never on a command line.
+// The registry login is two secret texts, the user and the password, and not one user/password
+// pair: the credential broker serves no pair kind, and a pair would refuse the run before it starts.
 // Masking of a value that IS printed is the console's job and is measured where the console is read
 // (the Jenkins build page), not asserted from inside the run that writes it.
 //
 // **The profile says which stages run.** `quick` builds and tests; `developer` adds the credential
-// check (needs the two credentials registered); `real-ci` adds the push. A stage that does not
+// check (needs the three credentials registered); `real-ci` adds the push. A stage that does not
 // run says `NOT_RUN` and why: `credential-check-not-declared` is not a pass.
 //
 // **Nothing leaves the worker unless the run declares it.** The credential check needs
@@ -151,16 +153,17 @@ pipeline {
                 withCredentials(
                     listOf(
                         StepSpec.CredentialsBinding.string("scoped-demo-token", "DEMO_TOKEN"),
-                        StepSpec.CredentialsBinding.usernamePassword("scoped-registry", "REG_USER", "REG_PASS"),
+                        StepSpec.CredentialsBinding.string("scoped-registry-user", "REG_USER"),
+                        StepSpec.CredentialsBinding.string("scoped-registry-password", "REG_PASS"),
                     ),
                 ) {
                     sh(bash("""
                         set -eu
                         $loadEnv
-                        [ -n "§DEMO_TOKEN" ] && [ -n "§REG_PASS" ] || { echo "a bound credential is empty" >&2; exit 1; }
+                        [ -n "§DEMO_TOKEN" ] && [ -n "§REG_USER" ] && [ -n "§REG_PASS" ] || { echo "a bound credential is empty" >&2; exit 1; }
                         # Only the shape of a secret is printed, never the value.
-                        echo token-length=§{#DEMO_TOKEN} registry-user=§REG_USER password-length=§{#REG_PASS}
-                        # The leak scan: no file this run produced holds either value.
+                        echo token-length=§{#DEMO_TOKEN} registry-user-length=§{#REG_USER} password-length=§{#REG_PASS}
+                        # The leak scan: no file this run produced holds the token or the password.
                         if grep -rIlF -e "§DEMO_TOKEN" -e "§REG_PASS" . 2>/dev/null | grep -v '^./home/' | grep -q .; then
                           echo "a secret value was written to the workspace" >&2; exit 1
                         fi
@@ -180,7 +183,12 @@ pipeline {
         stage("push") {
             val reason = reasonToSkip("push")
             if (reason != null) sh("echo push=NOT_RUN reason=$reason") else {
-                withCredentials(StepSpec.CredentialsBinding.usernamePassword("scoped-registry", "REG_USER", "REG_PASS")) {
+                withCredentials(
+                    listOf(
+                        StepSpec.CredentialsBinding.string("scoped-registry-user", "REG_USER"),
+                        StepSpec.CredentialsBinding.string("scoped-registry-password", "REG_PASS"),
+                    ),
+                ) {
                     sh(bash("""
                         set -eu
                         $loadEnv
