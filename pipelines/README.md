@@ -38,6 +38,47 @@ coverage the pattern was meant to give comes from staging everything into the de
 — an XML at an unconventional path is covered by the declaration, not by a name heuristic.
 
 
+## Reports of the PetClinic unit suite, also when it fails
+
+`petclinic-maven` publishes three things from the `unit` stage (any profile that runs it), before
+the verdict is replayed:
+
+| What | Where it lands | How |
+|---|---|---|
+| JUnit receipt | the `junit.results` step output | `junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)` |
+| Per-class `TEST-*.xml` | archived artifacts of the run, under `unit/junit-reports/unit/` | `archiveArtifacts("junit-reports/unit/TEST-*.xml")`: the controller counts the suite from these files |
+| JaCoCo HTML | the HTML report `JaCoCo unit`, with its own `index.html`, `jacoco-resources/` and package pages | `jacoco:report` from the execution data the test JVM left, then `publishHTML("JaCoCo unit", "jacoco-html/unit")` |
+
+The same `archiveArtifacts` line covers the `integration` and `containers` suites (no HTML there).
+
+Run it locally with the sealed runtime (the `pipelinek` of the PATH may be older):
+
+```
+export PETCLINIC_PROFILE=quick PETCLINIC_WORK_DIR=$PWD/petclinic-work PETCLINIC_PUBLISH=false \
+       PETCLINIC_REGISTRY_INSECURE=false PETCLINIC_IMAGE_REPOSITORY=petclinic PETCLINIC_COVERAGE_MIN=60 \
+       PETCLINIC_SOURCE_URL=https://github.com/spring-projects/spring-petclinic.git \
+       PETCLINIC_SOURCE_COMMIT=500158f732419217507c7656904b8e6aa1bcc0d6 PETCLINIC_APP_PORT=8080 \
+       PETCLINIC_STAGING_SERVICE=petclinic-staging
+pipelinek run --db run.db --control-root ctl pipelines/petclinic-maven.pipeline.kts
+```
+
+Expected, green: `unit-tests=72 unit-failures=0 ...`, `jacoco-html=jacoco-html/unit/index.html`, the
+run ends `SUCCESS`, `ctl/artefacts/<run>/unit/junit-reports/unit/` holds one `TEST-*.xml` per test
+class and `ctl/artefacts/<run>/html-JaCoCo_0020unit-*/index.html` is byte-identical to the one JaCoCo
+wrote. Expected, with a failing test: the same files exist (plus the failing class), the stage still
+ends red with `the unit suite failed: its real XML is published at ...` and the run is `FAILURE`:
+publishing never changes the verdict. A suite that wrote no execution data says
+`jacoco-html=NOT_RUN reason=no-execution-data` and publishes no HTML.
+
+Limits: the coverage shown is that of the unit suite only (integration tests are excluded from
+it); the `real-ci` coverage floor still reads the full `verify` report. An isolated HTML preview
+does not run JavaScript, so the sortable tables of JaCoCo do not sort there, but every link and
+asset is relative and works. The reports hold test names, class names and counters: no environment
+values, credentials or host paths.
+
+A timing/gates summary published by the local CI itself (dogfooding) is left as a later adoption in
+the repository that owns that CI; this example adds no pipeline for it.
+
 ## The catalog of example jobs (`jobs/`)
 
 Every pipeline in this directory has a job description in [`../jobs/`](../jobs/): one
