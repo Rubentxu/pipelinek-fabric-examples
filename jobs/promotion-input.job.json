@@ -1,0 +1,31 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "promotion-input",
+  "title": "Promotion: dev, then staging, then production, each behind a human approval",
+  "pattern": "promotion-with-approval",
+  "pipeline": "pipelines/promotion-input.pipeline.kts",
+  "manifest": "pipelines/promotion-input.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "Build once, promote the same image digest: unit tests and package, an ephemeral dev namespace with a readiness check, an input approval, an ephemeral staging, a second input guarding production, and namespaces deleted whether the run ends green, red or terminated.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "JDK 17+ and git",
+    "developer: a person with the Build permission to answer the two approvals",
+    "real-ci with PROMO_DEPLOY=true: a registry, crane, kubectl, a cluster and the credential promo-kubeconfig",
+    "production needs PROMO_PROD=true and an existing PROMO_PROD_NAMESPACE"
+  ],
+  "duration": {
+    "quick": "about 3 minutes (the build of the sibling examples, measured on a 18-core machine); no gate in quick",
+    "real-ci": "not measured: needs a cluster and a person"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a JDK 17+, git, crane and kubectl on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "post blocks cannot bind a credential, so the ephemeral namespaces are deleted by a trap in the step that created them, not in post; a SIGKILL leaves the namespace behind (labelled pipelinek.io/ephemeral=true).",
+    "input asks a yes or no and cannot carry a value or show a diff in the question."
+  ],
+  "measured": "structure and the refusal of an incomplete real-ci declaration checked by running the plan; the quick profile run on this machine"
+}

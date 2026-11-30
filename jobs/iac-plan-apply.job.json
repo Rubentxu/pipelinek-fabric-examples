@@ -1,0 +1,28 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "iac-plan-apply",
+  "title": "Infrastructure as code: validate, plan, policy check, approval, apply the saved plan",
+  "pattern": "infrastructure-plan-approve-apply",
+  "pipeline": "pipelines/iac-plan-apply.pipeline.kts",
+  "manifest": "pipelines/iac-plan-apply.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "Terraform the way a team runs it: fmt check and validate, a saved plan read back as JSON, a policy stage that refuses a plan that destroys anything, the plan archived, an input approval, apply of exactly the approved plan file, and a check of the effect. The module is a minimal replica written by the pipeline (terraform_data and local-exec), so no provider is downloaded and no cloud is touched.",
+  "needs": [
+    "terraform on the worker (each stage says NOT_RUN terraform-not-installed without it)",
+    "apply: real-ci, IAC_APPLY=true and a person with the Build permission for the approval"
+  ],
+  "duration": {
+    "quick": "under 1 minute, measured: developer profile with terraform 1.10.1",
+    "real-ci": "under 2 minutes plus the time of the approval"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs terraform on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "input cannot show the plan as a diff in the question or carry a value back: the approver reads the archived plan text.",
+    "No image: an infrastructure change builds none."
+  ],
+  "measured": "run on this machine with terraform 1.10.1: plan exit 2, policy ok, plan archived; the approval gate held the run until its timeout; the apply commands run by hand left the marker and a second plan exited 0"
+}

@@ -1,0 +1,38 @@
+# The manifest of iac-plan-apply.pipeline.kts: what the script runs with.
+#
+# The module is a minimal replica the pipeline writes itself (Terraform's built-in terraform_data
+# resource and a local-exec provisioner that writes a marker file), so no provider is downloaded
+# and no cloud is touched. Overridable values are the ones a run may set; every one has a safe
+# public default. The default profile is quick, which validates and plans, and the default is to
+# apply nothing: an apply needs real-ci AND IAC_APPLY=true AND an answer to the approval gate.
+#
+# The worker needs the terraform binary; without it every stage says NOT_RUN with the reason.
+# The manifest names no template and no cluster: where the workers run is the operator's binding.
+metadata:
+  version: "1"
+  labels:
+    example: iac-plan-apply
+    language: terraform
+    jenkins-pattern: infrastructure-plan-approve-apply
+  annotations:
+    upstream: none (a minimal replica written by the pipeline)
+spec:
+  requirements:
+    cpu: 1.0
+    memoryMb: 1024
+  overridable:
+    IAC_PROFILE:
+      default: quick
+      description: "quick validates and plans; developer adds the policy check and the archived plan; real-ci adds the approval, the apply and the verification"
+    IAC_WORK_DIR:
+      default: iac-work
+      description: "the directory the module and its local state live in; use an absolute path on a worker whose scratch is memory"
+    IAC_ENVIRONMENT:
+      default: dev
+      description: "the environment name the module is planned for: lowercase letters, digits and dashes"
+    IAC_APPLY:
+      default: "false"
+      description: "true lets the run apply the approved plan; only real-ci honours it"
+    IAC_APPROVAL_SECONDS:
+      default: "3600"
+      description: "how long the approval gate waits for an answer before the run stops"

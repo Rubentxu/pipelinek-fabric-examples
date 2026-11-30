@@ -1,0 +1,38 @@
+# The manifest of failure-handling.pipeline.kts: what the script runs with.
+#
+# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
+# at. Overridable values are the ones a run may set; every one has a safe public default. The
+# default profile is quick, which ends SUCCESS after the retried fixture; developer and real-ci add
+# the timeout fixture, which ends the run UNSTABLE by design. The default is to notify nobody:
+# FAIL_NOTIFY_URL is empty, and a webhook is the only thing that can leave the worker.
+#
+# The manifest names no template and no cluster: where the workers run is the operator's binding.
+metadata:
+  version: "1"
+  labels:
+    example: failure-handling
+    language: python
+    jenkins-pattern: retry-timeout-post
+  annotations:
+    upstream: fastapi/full-stack-fastapi-template
+    upstream-commit: aabb90126964a164e02aff39e7c385bb0598236d
+spec:
+  requirements:
+    cpu: 1.0
+    memoryMb: 2048
+  env:
+    FAIL_SOURCE_URL: https://github.com/fastapi/full-stack-fastapi-template.git
+    FAIL_SOURCE_COMMIT: aabb90126964a164e02aff39e7c385bb0598236d
+  overridable:
+    FAIL_PROFILE:
+      default: quick
+      description: "quick runs the tests and the flaky fixture and ends SUCCESS; developer and real-ci add the timeout fixture and end UNSTABLE"
+    FAIL_WORK_DIR:
+      default: failure-work
+      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+    FAIL_TIMEOUT_SECONDS:
+      default: "5"
+      description: "the timeout of the timeout fixture, from 1 to 600 seconds; the fixture sleeps ten times as long"
+    FAIL_NOTIFY_URL:
+      default: ""
+      description: "an http(s) webhook that post POSTs the outcome to; empty notifies nobody. It must not need a token"

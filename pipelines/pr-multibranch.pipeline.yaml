@@ -1,0 +1,65 @@
+# The manifest of pr-multibranch.pipeline.kts: what the script runs with.
+#
+# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
+# at. Overridable values are the ones a run may set; every one has a safe public default. The
+# default profile is quick, and the default is to report nothing and publish nothing: the commit
+# status needs PR_REPORT_STATUS=true and the credential pr-status-token, and the image needs
+# PR_PUBLISH=true with its registry values.
+#
+# The manifest names no template and no cluster: where the workers run is the operator's binding.
+metadata:
+  version: "1"
+  labels:
+    example: pr-multibranch
+    language: java
+    jenkins-pattern: multibranch-pull-request
+  annotations:
+    upstream: spring-projects/spring-petclinic
+    upstream-commit: 500158f732419217507c7656904b8e6aa1bcc0d6
+spec:
+  requirements:
+    cpu: 2.0
+    memoryMb: 4096
+  env:
+    PR_SOURCE_URL: https://github.com/spring-projects/spring-petclinic.git
+    PR_SOURCE_COMMIT: 500158f732419217507c7656904b8e6aa1bcc0d6
+  overridable:
+    PR_PROFILE:
+      default: quick
+      description: "quick checks out, lists the change and runs the unit suite; developer adds the package and the artifacts; real-ci adds the image"
+    PR_WORK_DIR:
+      default: pr-work
+      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+    PR_REF:
+      default: ""
+      description: "the ref under review (refs/pull/<n>/head or a branch); empty checks out the pinned commit"
+    PR_NUMBER:
+      default: ""
+      description: "the number of the pull request, printed in the log; informational"
+    PR_BASE_COMMIT:
+      default: ""
+      description: "the commit the change will merge into; empty reports the whole tree as the change"
+    PR_REPORT_STATUS:
+      default: "false"
+      description: "true posts the verdict to the SCM as a commit status; needs PR_STATUS_API and the credential pr-status-token"
+    PR_STATUS_API:
+      default: ""
+      description: "the statuses endpoint of the SCM, for example https://api.github.com/repos/<owner>/<repo>/statuses"
+    PR_PUBLISH:
+      default: "false"
+      description: "true builds and pushes the image; only real-ci honours it"
+    PR_REGISTRY_INSECURE:
+      default: "false"
+      description: "true lets crane talk plain HTTP to the registry; leave false for a TLS registry"
+    PR_PUSH_REGISTRY:
+      default: ""
+      description: "the registry the image is pushed to; required when publishing"
+    PR_IMAGE_REPOSITORY:
+      default: pr-petclinic
+      description: "the repository the image is pushed to inside the registry"
+    PR_IMAGE_TAG:
+      default: ""
+      description: "the tag the image is pushed under; required when publishing"
+    PR_BASE_IMAGE:
+      default: ""
+      description: "an image with a Java runtime that the app layer is appended to; required when publishing"

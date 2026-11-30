@@ -37,3 +37,42 @@ single explicitly declared report file per suite, fail-closed on absence and on 
 coverage the pattern was meant to give comes from staging everything into the declared path (step 2)
 — an XML at an unconventional path is covered by the declaration, not by a name heuristic.
 
+
+## The catalog of example jobs (`jobs/`)
+
+Every pipeline in this directory has a job description in [`../jobs/`](../jobs/): one
+`<key>.job.json` per example, naming its pipeline, its manifest, what it shows, what it needs, how
+long it takes and whether it can run where the tour of `try-it.sh` runs. The folder is the single
+source the Jenkins jobs of the examples are created from: nothing is created or edited by hand.
+`python3 tools/catalog.py list` prints it; `python3 tools/catalog.py check` is the law that the
+catalog is whole (a job per pipeline and a pipeline per job, a manifest that defaults to `quick`,
+nothing that publishes, deploys, applies or reports unless declared, every destination empty, a
+reason for every `NOT_RUN`, a product gap listed wherever the script declares one, no secret);
+`python3 tools/catalog.py self-test` plants a defect for each law and demands the check says it.
+
+The six canonical pipelines (`petclinic-maven`, `fastapi`, `productcatalog-go`, `typescript`,
+`axum-chat`, `eshop-dotnet`) are the per-language references. The eight below are the pipelines a
+team knows from Jenkins, each over a real public project (spring-petclinic, or the backend of
+full-stack-fastapi-template) or, for `iac-plan-apply`, a minimal replica the pipeline writes itself:
+
+| Example | Jenkins pattern | Shows |
+|---|---|---|
+| `pr-multibranch` | multibranch / pull request | the ref under review, the files it changes, the unit suite on that checkout, the verdict back to the SCM |
+| `matrix-jdk` | matrix and parallelism | one parallel branch per Java release, a JUnit report per branch, one matrix report |
+| `promotion-input` | promotion with approval | one image digest through dev, staging and production, behind two `input` gates, ephemeral namespaces cleaned |
+| `release-sbom` | release | version, changelog, wheel, CycloneDX SBOM from the lock, SHA-256 of every artifact, image digest and tag when declared |
+| `nightly-scan` | nightly scan | tests inside `retry`, dependency audit, filesystem scan when the scanner exists, archived report |
+| `iac-plan-apply` | infrastructure as code | validate, saved plan, destroy policy, approval, apply of exactly the approved plan |
+| `scoped-credentials` | `withCredentials` | secrets bound only inside their block, a leak scan, a login by standard input |
+| `failure-handling` | retry, timeout, post | a retried fixture, a timeout turned into UNSTABLE, `post` outcomes and a webhook |
+
+**What the product does not give (declared in each script, listed in each job, never simulated):**
+no multibranch job type (branch and pull-request discovery); no toolchain per parallel branch; no
+cron trigger in the DSL; no step that reads the previous build's artifacts; `post` cannot bind a
+credential; `input` carries no value and no diff; no signing or attestation step for an SBOM.
+
+**How they were checked.** `tools/validate-pipelines.sh` compiles all of them with the installed
+`pipelinek`; a compile does not build the plan, so each new one was also run with `pipelinek run`
+(the quick or developer profile for real, and a real-ci run that declares everything and stops at
+the first refusal to prove the plan builds). Running them end to end inside the custom Jenkins is
+not claimed here: it needs a worker with the toolchain and, for four of them, a registry or a cluster.

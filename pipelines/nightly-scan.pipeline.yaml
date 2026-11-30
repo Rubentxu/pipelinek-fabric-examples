@@ -1,0 +1,42 @@
+# The manifest of nightly-scan.pipeline.kts: what the script runs with.
+#
+# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
+# at, and the audit tool, pinned to a version. Overridable values are the ones a run may set; every
+# one has a safe public default. The default profile is quick and the default audit mode is
+# report: the run publishes nothing, deploys nothing and does not fail because an advisory
+# appeared overnight. enforce makes a finding fail the run.
+#
+# The schedule is NOT in this file: it belongs to the Jenkins job (a cron trigger), and the DSL has
+# no way to declare it; the script says so as a product gap.
+#
+# The manifest names no template and no cluster: where the workers run is the operator's binding.
+metadata:
+  version: "1"
+  labels:
+    example: nightly-scan
+    language: python
+    jenkins-pattern: nightly-security-scan
+  annotations:
+    upstream: fastapi/full-stack-fastapi-template
+    upstream-commit: aabb90126964a164e02aff39e7c385bb0598236d
+spec:
+  requirements:
+    cpu: 2.0
+    memoryMb: 4096
+  env:
+    NIGHT_SOURCE_URL: https://github.com/fastapi/full-stack-fastapi-template.git
+    NIGHT_SOURCE_COMMIT: aabb90126964a164e02aff39e7c385bb0598236d
+    NIGHT_AUDIT_TOOL: pip-audit==2.10.1
+  overridable:
+    NIGHT_PROFILE:
+      default: quick
+      description: "quick runs the tests and the dependency audit; developer and real-ci add the filesystem scan and the archived report"
+    NIGHT_WORK_DIR:
+      default: nightly-work
+      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+    NIGHT_AUDIT_MODE:
+      default: report
+      description: "report writes the findings and ends green; enforce ends red when a finding exists"
+    NIGHT_RETRIES:
+      default: "3"
+      description: "how many times the test suite may run before the run is red, from 1 to 5"

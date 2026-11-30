@@ -1,0 +1,28 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "failure-handling",
+  "title": "Failures: retry, timeout, a handled failure and what post does about it",
+  "pattern": "retry-timeout-post",
+  "pipeline": "pipelines/failure-handling.pipeline.kts",
+  "manifest": "pipelines/failure-handling.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "The failure machinery in action: real tests inside retry, a flaky fixture that passes on the third attempt, a timeout fixture whose timeout kills the step and whose catchError makes the run UNSTABLE (green is not the only way to end), and post blocks that report the outcome and POST a webhook when one is declared.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "uv and git on the worker",
+    "the notification needs FAIL_NOTIFY_URL (a webhook that needs no token)"
+  ],
+  "duration": {
+    "quick": "about 1.5 minutes, measured: developer profile",
+    "real-ci": "the same as developer"
+  },
+  "expect": "success in quick, unstable in developer and real-ci",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs uv and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "post steps are sh and echo only (no credential binding), so a notification that needs a token cannot be sent from post."
+  ],
+  "measured": "run on this machine: quick ended SUCCESS (flaky fixture passed on attempt 3); developer ended UNSTABLE (the timeout killed the step), post-unstable ran and POSTed the outcome to a local webhook"
+}

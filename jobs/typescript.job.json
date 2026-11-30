@@ -1,0 +1,25 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "typescript",
+  "title": "TypeScript (NestJS starter): lint, build, unit, e2e, coverage, image, staging",
+  "pattern": "canonical-node-ci",
+  "pipeline": "pipelines/typescript.pipeline.kts",
+  "manifest": "pipelines/typescript.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A Node/TypeScript service end to end: npm ci against the lockfile, lint, build, Vitest unit and e2e suites with JUnit published, coverage floor, image by digest and staging.",
+  "needs": [
+    "network to github.com and the npm registry",
+    "a Node toolchain template",
+    "real-ci with publication: a registry and a cluster"
+  ],
+  "duration": {
+    "quick": "not measured here",
+    "real-ci": "not measured here"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs node, npm and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": []
+}
