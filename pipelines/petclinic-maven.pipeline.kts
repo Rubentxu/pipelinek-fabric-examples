@@ -28,6 +28,13 @@
 // invents a result, and the application JAR stays an ordinary artifact of the package stage,
 // judged exactly as before.
 //
+// **Results and coverage are published even when the suite fails.** The unit stage also archives
+// the per-class `TEST-*.xml` (the controller counts the suite from those) and renders the JaCoCo
+// HTML of the unit suite with `jacoco:report` from the execution data the test JVM left, then
+// publishes the folder with `publishHTML` keeping its own `index.html`. The verdict replay still
+// fails the stage afterwards. The HTML is plain static files: a previewer that isolates it does not
+// run its JavaScript, so the tree and the sort of the report are limited there.
+//
 // **La publicación es `junit.results`, no un glob de nombres.** El paso declara EL informe
 // (`junitResults("junit-reports/<suite>/junit.xml", ".", failOnFailure = false)`); no depende de
 // que el fichero se llame `*.xml`: un informe en cualquier ruta cubierta por la declaración queda
@@ -201,6 +208,18 @@ pipeline {
                   echo '</testsuites>'
                 } > "${'$'}workspace/junit-reports/unit/junit.xml"
                 echo junit-report=junit-reports/unit/junit.xml
+                # (2b) The JaCoCo HTML is rendered from the execution data the test JVM left, so a
+                # red suite still has its coverage report. The surefire verdict stays the judge:
+                # a report that cannot be rendered is said, not hidden, and never turns red green.
+                rm -rf "${'$'}workspace/jacoco-html/unit"
+                if ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" jacoco:report > "${'$'}PETCLINIC_WORK_DIR/jacoco-unit.log" 2>&1 \
+                    && [ -f target/site/jacoco/index.html ]; then
+                  mkdir -p "${'$'}workspace/jacoco-html"
+                  cp -r target/site/jacoco "${'$'}workspace/jacoco-html/unit"
+                  echo jacoco-html=jacoco-html/unit/index.html
+                else
+                  echo jacoco-html=NOT_RUN reason=no-execution-data
+                fi
                 # (3) The verdict goes to a marker; the last step of the stage replays it.
                 verdict=${'$'}suite_status
                 if [ "${'$'}suite_status" != "0" ]; then
@@ -216,7 +235,12 @@ pipeline {
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
             """.trimIndent()))
-            if (reasonToSkip("unit") == null) junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
+            if (reasonToSkip("unit") == null) {
+                junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
+                // The controller counts the suite from the archived TEST-*.xml; `junit.results` alone is not counted.
+                archiveArtifacts("junit-reports/unit/TEST-*.xml", allowEmptyArchive = true)
+                publishHTML("JaCoCo unit", "jacoco-html/unit", "**", allowMissing = true)
+            }
             sh(stageOrSkip("unit", """
                 set -eu
                 verdict=${'$'}(cat "junit-reports/unit/verdict" 2>/dev/null || echo no-verdict)
@@ -267,7 +291,10 @@ pipeline {
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/integration/verdict"
             """.trimIndent()))
-            if (reasonToSkip("integration") == null) junitResults("junit-reports/integration/junit.xml", ".", failOnFailure = false)
+            if (reasonToSkip("integration") == null) {
+                junitResults("junit-reports/integration/junit.xml", ".", failOnFailure = false)
+                archiveArtifacts("junit-reports/integration/TEST-*.xml", allowEmptyArchive = true)
+            }
             sh(stageOrSkip("integration", """
                 set -eu
                 verdict=${'$'}(cat "junit-reports/integration/verdict" 2>/dev/null || echo no-verdict)
@@ -338,7 +365,10 @@ pipeline {
                 echo containers-suite="${'$'}suite" containers-reason="${'$'}reason"
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/containers/verdict"
             """.trimIndent()))
-            if (reasonToSkip("containers") == null) junitResults("junit-reports/containers/junit.xml", ".", failOnFailure = false)
+            if (reasonToSkip("containers") == null) {
+                junitResults("junit-reports/containers/junit.xml", ".", failOnFailure = false)
+                archiveArtifacts("junit-reports/containers/TEST-*.xml", allowEmptyArchive = true)
+            }
             sh(stageOrSkip("containers", """
                 set -eu
                 verdict=${'$'}(cat "junit-reports/containers/verdict" 2>/dev/null || echo no-verdict)
