@@ -1,0 +1,25 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "axum-chat",
+  "title": "Rust (axum example): build, test, lint, format, image",
+  "pattern": "canonical-rust-ci",
+  "pipeline": "pipelines/axum-chat.pipeline.kts",
+  "manifest": "pipelines/axum-chat.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A Rust web example end to end: cargo build and test, clippy and rustfmt in developer, image in real-ci.",
+  "needs": [
+    "network to github.com and crates.io",
+    "a Rust toolchain template",
+    "real-ci with publication: a registry"
+  ],
+  "duration": {
+    "quick": "not measured here",
+    "real-ci": "not measured here"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a Rust toolchain and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": []
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "matrix-jdk",
+  "title": "Matrix: the unit suite on several Java release targets in parallel branches",
+  "pattern": "matrix-parallel",
+  "pipeline": "pipelines/matrix-jdk.pipeline.kts",
+  "manifest": "pipelines/matrix-jdk.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A matrix pipeline: one parallel branch per Java release target (17 and 21 by default), each over its own copy of the checkout, each publishing its own JUnit report, and a matrix report that puts one row per release; a red cell does not hide the others.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "JDK 21 on the worker (the Maven wrapper is downloaded)",
+    "git",
+    "4 cpus and 6 GiB are recommended for two parallel Maven builds",
+    "the image needs real-ci, MATRIX_PUBLISH=true, a registry and crane"
+  ],
+  "duration": {
+    "quick": "about 3 minutes, measured: developer profile on a 18-core machine, Maven repository cold",
+    "real-ci": "not measured: needs a registry"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a JDK 21 and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "No toolchain per branch: a branch cannot choose its agent or its JDK image, so the matrix varies the Java release the project compiles for (-Djava.version) on the one JDK of the worker, not the JDK that runs the build."
+  ],
+  "measured": "run on this machine: releases 17 and 21, 72 unit tests each, success"
+}

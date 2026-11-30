@@ -1,0 +1,56 @@
+# The manifest of matrix-jdk.pipeline.kts: what the script runs with.
+#
+# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
+# at. Overridable values are the ones a run may set; every one has a safe public default. The
+# default profile is quick, and the default is not to publish anything: the image needs real-ci,
+# MATRIX_PUBLISH=true and its registry values, and the script refuses before it builds when one
+# of them is missing.
+#
+# The matrix varies the Java RELEASE the project compiles and tests for; every branch runs on the
+# one JDK of the worker. A cell per installed JDK is a product gap, declared in the script.
+#
+# The manifest names no template and no cluster: where the workers run is the operator's binding.
+metadata:
+  version: "1"
+  labels:
+    example: matrix-jdk
+    language: java
+    jenkins-pattern: matrix-parallel
+  annotations:
+    upstream: spring-projects/spring-petclinic
+    upstream-commit: 500158f732419217507c7656904b8e6aa1bcc0d6
+spec:
+  requirements:
+    cpu: 4.0
+    memoryMb: 6144
+  env:
+    MATRIX_SOURCE_URL: https://github.com/spring-projects/spring-petclinic.git
+    MATRIX_SOURCE_COMMIT: 500158f732419217507c7656904b8e6aa1bcc0d6
+  overridable:
+    MATRIX_PROFILE:
+      default: quick
+      description: "quick runs the matrix and its report; developer adds the package of the highest release; real-ci adds the image"
+    MATRIX_WORK_DIR:
+      default: matrix-work
+      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+    MATRIX_RELEASES:
+      default: "17,21"
+      description: "the Java release targets of the matrix, a comma list of whole numbers; one parallel branch each"
+    MATRIX_PUBLISH:
+      default: "false"
+      description: "true builds and pushes the image of the highest release; only real-ci honours it"
+    MATRIX_REGISTRY_INSECURE:
+      default: "false"
+      description: "true lets crane talk plain HTTP to the registry; leave false for a TLS registry"
+    MATRIX_PUSH_REGISTRY:
+      default: ""
+      description: "the registry the image is pushed to; required when publishing"
+    MATRIX_IMAGE_REPOSITORY:
+      default: matrix-petclinic
+      description: "the repository the image is pushed to inside the registry"
+    MATRIX_IMAGE_TAG:
+      default: ""
+      description: "the tag the image is pushed under; required when publishing"
+    MATRIX_BASE_IMAGE:
+      default: ""
+      description: "an image with a Java runtime that the app layer is appended to; required when publishing"

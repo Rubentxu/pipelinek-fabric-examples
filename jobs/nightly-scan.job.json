@@ -1,0 +1,30 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "nightly-scan",
+  "title": "Nightly: tests with retry, dependency audit, filesystem scan and a report",
+  "pattern": "nightly-security-scan",
+  "pipeline": "pipelines/nightly-scan.pipeline.kts",
+  "manifest": "pipelines/nightly-scan.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "What a nightly job does: the tests run inside retry and the report counts the attempts, the locked production dependencies are audited with pip-audit against public advisories (report mode by default, enforce on request), a Trivy filesystem scan runs when the scanner is on the worker, and one row of history plus a report are archived.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "uv and git on the worker",
+    "the scan stage needs trivy on the worker and says NOT_RUN without it",
+    "the schedule is a property of the Jenkins job (cron), not of the script"
+  ],
+  "duration": {
+    "quick": "about 1 minute, measured: developer profile, warm uv cache",
+    "real-ci": "the same as developer"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs uv and git (and trivy for the scan stage) on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "No cron trigger in the DSL: the nightly schedule is configured on the job, not declared with the pipeline.",
+    "No step reads the artifacts of the previous build, so the history file holds the row of this run; the series is the sequence of archived files."
+  ],
+  "measured": "run on this machine: 1 test attempt, 62 packages audited, 1 package with a finding (dnspython), scan NOT_RUN scanner-not-installed, success"
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "pr-multibranch",
+  "title": "Pull request: check out a ref, list the change, unit tests, report the status to the SCM",
+  "pattern": "multibranch-pull-request",
+  "pipeline": "pipelines/pr-multibranch.pipeline.kts",
+  "manifest": "pipelines/pr-multibranch.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "What a Jenkins multibranch job runs for each branch or pull request: the ref under review is checked out and pinned in the log, the files it touches are listed against its base, the unit suite runs on that exact checkout, and the verdict goes back to the SCM as a commit status.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "JDK 17+ on the worker (the Maven wrapper is downloaded)",
+    "git",
+    "the commit status needs PR_REPORT_STATUS=true, PR_STATUS_API and the credential pr-status-token",
+    "the image needs real-ci, PR_PUBLISH=true, a registry and crane"
+  ],
+  "duration": {
+    "quick": "about 2 minutes, measured: developer profile on a 18-core machine, Maven repository cold",
+    "real-ci": "not measured: needs a registry"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a JDK 17+ and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "No multibranch job type: the product has no branch or pull-request discovery that creates one job per head; this pipeline is what each of those jobs runs, and the ref is a parameter."
+  ],
+  "measured": "run on this machine with the pinned commit: 72 unit tests, success"
+}

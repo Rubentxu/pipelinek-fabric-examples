@@ -1,0 +1,29 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "release-sbom",
+  "title": "Release: version, changelog, tag, wheel, CycloneDX SBOM and digests",
+  "pattern": "release-with-sbom",
+  "pipeline": "pipelines/release-sbom.pipeline.kts",
+  "manifest": "pipelines/release-sbom.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A release of a Python application: version read from pyproject and refused unless it is a free semantic version, changelog from the commits since the last tag, no-DB tests, wheel and sdist, a CycloneDX SBOM generated from the LOCKED requirements, SHA-256 of every artifact, and, only when declared, the image by digest and the pushed annotated tag.",
+  "needs": [
+    "network to github.com (clone) and to the package registries of the toolchain",
+    "uv and git on the worker",
+    "the image needs real-ci, REL_PUBLISH=true, a registry, a Python base image and crane",
+    "the tag needs real-ci, REL_PUSH_TAG=true, REL_TAG_REMOTE and the credential release-git"
+  ],
+  "duration": {
+    "quick": "about 1 minute, measured: developer profile, warm uv cache",
+    "real-ci": "not measured: needs a registry and a git remote"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs uv and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "No step signs the SBOM or attaches it to the image as an attestation, and no step creates a release page on the SCM host: the digests are the evidence the pipeline can give."
+  ],
+  "measured": "run on this machine: version 0.1.0, changelog since 0.12.0, wheel, SBOM with 64 components, SHA256SUMS archived, success"
+}

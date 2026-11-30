@@ -1,0 +1,25 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "productcatalog-go",
+  "title": "Go (microservices-demo productcatalog): vet, tests, race, coverage, image, staging",
+  "pattern": "canonical-go-ci",
+  "pipeline": "pipelines/productcatalog-go.pipeline.kts",
+  "manifest": "pipelines/productcatalog-go.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A Go microservice end to end: static checks, unit tests, the race detector and coverage in developer, image by digest and staging in real-ci.",
+  "needs": [
+    "network to github.com and the Go module proxy",
+    "a Go toolchain template",
+    "real-ci with publication: a registry and a cluster"
+  ],
+  "duration": {
+    "quick": "not measured here",
+    "real-ci": "not measured here"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a Go toolchain and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": []
+}
