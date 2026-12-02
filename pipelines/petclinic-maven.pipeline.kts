@@ -47,10 +47,12 @@
 // los informes por el puerto de archivo del run —sellado write-once por digest, parseado desde la
 // captura y no desde el fichero vivo—; el worker los sube al Fabric Core (spool → subida → custodia)
 // y la descarga posterior sólo sirve bytes cuyo SHA-256 coincide con el digest que el recibo declaró.
-// El ejemplo no llama a `archiveArtifacts`: quien publica es el worker por el carril, y la verificación
-// de la descarga se mide sobre el controlador real (lista de artefactos con digest, bytes servidos
-// sólo si cuadran). Los JARs, el SBOM y el informe de cobertura siguen siendo evidencia local del run,
-// nombrada por digest en la consola.
+// Quien publica los informes declarados es el worker por el carril, y la verificación de la descarga
+// se mide sobre el controlador real (lista de artefactos con digest, bytes servidos sólo si cuadran).
+// El stage de artefactos tampoco archiva: los JARs, el SBOM y el informe de cobertura siguen siendo
+// evidencia local del run, nombrada por digest en la consola.
+// Lo que sí se archiva, y es otra cosa, son los XML surefire crudos de cada suite, en el archivo
+// clásico de Jenkins, para que la vista de resultados los tenga tal cual.
 //
 // Run: pipelinek run petclinic-maven.pipeline.kts (with the manifest's values in the environment)
 
@@ -453,8 +455,8 @@ pipeline {
             // No `archiveArtifacts` here (PKH-378): the surefire XMLs the stage copies are published
             // to the object lane by the ONE `publishJUnitReports` declaration in the `post` block
             // below, and the coverage and SBOM files stay workspace evidence whose digests the console
-            // names. The lane's publication replaces the Jenkins archive: it is the worker who carries
-            // the declared reports to the Fabric Core, not a step that writes to a controller's disk.
+            // names. For the declared reports the lane replaces the Jenkins archive: it is the worker
+            // who carries them to the Fabric Core, not a step that writes to a controller's disk.
         }
         stage("publish") {
             sh(stageOrSkip("publish", """
