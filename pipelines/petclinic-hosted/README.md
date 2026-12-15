@@ -54,3 +54,16 @@ guardado con `stash`), `stash-restore` (borra `dist`, restaura con
   Este ejemplo alojado no lo duplica ni lo sustituye: no fija el commit de
   upstream (el conteo de tests es el del `main` del momento y queda
   registrado en la consola y en el informe de cada corrida).
+
+## Verificación al versionarlo (PKH-672)
+
+Corrida desde el `.pipeline.kts` de este directorio, verbatim como
+`inlineScript` de un job desechable en `fabric-dev` (misma plantilla
+`worker-maven` y concesión `pipelineKey -> worker-maven` que
+`ejemplo-pipeline-real`): build #1 / `run-0090` en SUCCESS (116080 ms).
+En esa corrida el `main` medido era `3be767b4d6ebde5e331302c546d31a3e6884737c`:
+82 tests (80 pasados, 0 fallos, 2 omitidos; 17 informes JUnit), jar
+`spring-petclinic-4.0.0-SNAPSHOT.jar` (464945 bytes) descargable como
+artefacto con su SHA-256 verificado tras stash/unstash, e informe HTML en
+verde. Esos conteos son los de ese commit: upstream sigue en `main` sin
+pin, así que cambiarán con cada corrida.
