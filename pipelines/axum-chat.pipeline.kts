@@ -1,39 +1,7 @@
 // The canonical Rust reference pipeline.
-//
-// This file holds the logic only. The values it runs with (the profile, the crate, the registry,
-// the namespace) come from the environment, and the manifest beside it declares them:
-// `axum-chat.pipeline.yaml`. Nothing here names a registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green
-// would certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit
-// the manifest names, then checks that the commit it holds is that one. The lockfile of the
-// examples workspace is the pin of the dependencies: cargo builds with `--locked`, never with a
-// fresh resolve, and a missing lockfile refuses the run.
-//
-// **The slice is one example crate.** The examples of axum form their own workspace, and this
-// reference builds and tests ONE of its crates: the crate the manifest names, not the whole
-// workspace. The intended candidate was the `chat` example, and at the pinned commit it holds no
-// test at all; `example-compression` holds eight real `#[tokio::test]` tests, so the manifest
-// names that crate and the file keeps the promised name of the task.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `RS_PUBLISH=true`. Then every value the publication needs must be declared, and a missing one
-// refuses the run before anything is built.
-//
-// **The directed test is per origin.** The SCM origin is tested by the pinned checkout plus the
-// real cargo suite in `quick`; the GitOps origin is tested by `manifests` and `deliver` under
-// `real-ci` with publication on. The container stage is a smoke, not a duplicate: it builds and
-// boots the image shape of the pinned source, which is the assurance the in-process suite (same
-// code, no packaging) does not give.
-//
-// Run: pipelinek run axum-chat.pipeline.kts (with the manifest's values in the environment)
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "RS_PROFILE",
         "RS_WORK_DIR",
@@ -55,7 +23,7 @@ pipeline {
         "RS_STAGING_SERVICE",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "build", "test"),
         "developer" to setOf("prepare", "build", "test", "lint", "format"),
@@ -65,30 +33,30 @@ pipeline {
         ),
     )
 
-    /** The stages that change a registry or a cluster. They run only when the publication is enabled. */
+    // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
     val activeProfile: String = System.getenv("RS_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("RS_PUBLISH") == "true"
     val workDir: String = System.getenv("RS_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
@@ -96,7 +64,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close.
             val envFile = exportLines() + "\n" + """
                 # The artifacts go under the work directory, not under whatever cargo config the
                 # worker happens to bring: the package stage reads the release binary from a path

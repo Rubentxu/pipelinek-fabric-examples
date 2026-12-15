@@ -1,72 +1,9 @@
 // The canonical FastAPI pipeline: the full-stack template, Python/uv edition.
-//
-// This file holds the logic only. The values it runs with (the profile, the coverage floor, the
-// registry, the namespace) come from the environment, and the manifest beside it declares them:
-// `fastapi.pipeline.yaml`. Nothing here names a registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green would
-// certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit the
-// manifest names, then checks that the commit it holds is that one. A branch is a name somebody can
-// move; a run that measured whatever the branch held today would measure a moving target.
-//
-// **The toolchain is uv, not Maven.** The template is a uv workspace whose lock sits at the root
-// (`uv.lock`, beside `pyproject.toml` — not `backend/uv.lock`), so the sync runs from the root with
-// `--frozen`: the run installs the locked versions or refuses. Quality mirrors the project's own
-// `scripts/lint.sh` (ruff, format check, mypy); the suites run through `uv run python -m pytest`.
-//
-// **The unit stage brings its own tests, and says why.** At the pinned commit every upstream test
-// needs PostgreSQL: the autouse session fixture in `tests/conftest.py` opens a real Session and the
-// tables arrive only with Alembic. The quick profile must not require a database, so the unit stage
-// runs a pair of no-DB contract tests against the app's own security and token units — real code,
-// real assertions — while the upstream suite is reserved for `integration` and `coverage`, which
-// demand a reachable database and report NOT_RUN without one.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `FASTAPI_PUBLISH=true`. Then every value the publication needs must be declared, and a missing
-// one refuses the run before anything is built. Unlike PetClinic there is no base image to declare:
-// the template ships its own Dockerfile, so the published image is built from source, not layered.
-//
-// **This pair is the reference.** The complete certification — real registry, real cluster, real
-// credentials — lives in PKH-042, and that card consumes this canonical reference rather than
-// another hand copy. Do not grow a second copy of that evidence here.
-//
-// **The JUnit XML is published even when the suite fails.** Every suite below writes its real
-// report with the tool's own switch — pytest `--junitxml=$FASTAPI_WORK_DIR/reports/<suite>/junit.xml`
-// — and the stage copies that file, written whether the run was green or red, into
-// `junit-reports/<suite>/junit.xml` at the workspace root. The next step publishes it with the
-// SDK's `junit.results` (`junitResults(...)`): the step reads THE declared path — publication no
-// longer depends on the `*.xml` name glob — parses the report, and records its declared totals as
-// a typed receipt; a report that is missing or is not junit-xml never passes. Only then does a
-// last step replay the failure verdict carried in `junit-reports/<suite>/verdict`, which remains
-// the sole judge of the stage. A suite the profile did not run stages no XML and reports NOT_RUN;
-// a suite the environment did not run (integration without a reachable database) stages an
-// explicit zero-test report: the receipt says nothing ran, and the log and the replay say NOT_RUN
-// with the reason — publication never invents a result. The JARs and wheels of the package stage
-// remain ordinary artifacts, unaffected by any of this.
-//
-// **La publicación es `junit.results`, no un glob de nombres.** El paso declara EL informe
-// (`junitResults("junit-reports/<suite>/junit.xml", ".", failOnFailure = false)`); con
-// `failOnFailure = false` el paso acredita (parsea y recibe) y el veredicto lo dicta el replay,
-// como siempre en este ejemplo. El SDK registrado por el runtime instalado (pipeline-kotlin
-// 0.97.0+, plugin oficial `junit` 0.1.0) es el que lo ejecuta.
-//
-// **Los bytes viajan por el carril de objetos, no por `archiveArtifacts` (PKH-378).** Un único
-// paso `publishJUnitReports("junit-reports/*/junit.xml", required = false)` en el `post { always }`
-// captura los informes por el puerto de archivo del run —sellado write-once por digest, parseado
-// desde la captura y no desde el fichero vivo—; el worker los sube al Fabric Core (spool → subida →
-// custodia) y la descarga posterior sólo sirve bytes cuyo SHA-256 coincide con el digest declarado.
-// La rueda, el SBOM y la cobertura quedan evidencia local nombrada por digest en la consola.
-//
-// Run: pipelinek run fastapi.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "FASTAPI_PROFILE",
         "FASTAPI_WORK_DIR",
@@ -88,7 +25,7 @@ pipeline {
         "FASTAPI_FIRST_SUPERUSER_PASSWORD",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "quality", "unit"),
         "developer" to setOf("prepare", "quality", "unit", "integration", "migrations"),
@@ -98,39 +35,35 @@ pipeline {
         ),
     )
 
-    /** The stages that change a registry or a cluster. They run only when the publication is enabled. */
+    // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
     val activeProfile: String = System.getenv("FASTAPI_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("FASTAPI_PUBLISH") == "true"
     val workDir: String = System.getenv("FASTAPI_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
 
-    /** The application settings the project needs to import `app.core.config`. They arrive from the
-     * manifest under the FASTAPI_ prefix; the stages that boot the app hand them the canonical names,
-     * and FASTAPI_ENV — a configuration field of the project, not a manifest variable — only downgrades
-     * the placeholder warning. The values here are test scaffolding, never a secret (the real ones
-     * belong to PKH-042's credentials). */
+    // The application settings the project needs to import `app.core.config`. They arrive from the
     val appEnvExports = """
         export FASTAPI_ENV=development
         export PROJECT_NAME="${'$'}FASTAPI_PROJECT_NAME"
@@ -140,17 +73,13 @@ pipeline {
         export FIRST_SUPERUSER_PASSWORD="${'$'}FASTAPI_FIRST_SUPERUSER_PASSWORD"
     """.trimIndent()
 
-    /** The probe that decides whether the database-backed stages run or report NOT_RUN. */
+    // The probe that decides whether the database-backed stages run or report NOT_RUN.
     val dbIsReachable = """
         db_status=0
         ( cd "${'$'}FASTAPI_WORK_DIR/project" && uv run python "${'$'}FASTAPI_WORK_DIR/db-check.py" "${'$'}FASTAPI_DATABASE_URL" ) || db_status=${'$'}?
     """.trimIndent()
 
-    /** Multi-line fragments are substituted after the template is trimmed, never interpolated before
-     * it: trimIndent looks at the evaluated string, and the continuation lines of an interpolated
-     * fragment start at column zero, dragging the common indent down and leaving every heredoc
-     * terminator indented — an open heredoc swallows the rest of the script and the step still
-     * exits with the code of its last `cat`. A token on a line of its own keeps the shape honest. */
+    // Multi-line fragments are substituted after the template is trimmed, never interpolated before
     fun withFragments(script: String): String = script
         .replace("APP_ENV_EXPORTS", appEnvExports)
         .replace("DB_IS_REACHABLE", dbIsReachable)
@@ -158,7 +87,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close.
             val envFile = exportLines() + "\n" + """
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and a uv that downloaded its Python under the home of the user would fail there.
@@ -522,15 +450,10 @@ pipeline {
                   echo artifact-coverage=${'$'}(sha256sum artifacts/coverage.xml | cut -d' ' -f1)
                 fi
             """.trimIndent()))
-            // No `archiveArtifacts` here (PKH-378): the junit reports are published to the object
-            // lane by the ONE `publishJUnitReports` declaration in the `post` block below, and the
-            // wheel, SBOM and coverage files stay workspace evidence whose digests the console
-            // names. The worker carries the declared reports to the Fabric Core; no step writes to
-            // a controller's disk.
+ // No `archiveArtifacts` here: the junit reports are published to the object
         }
         stage("publish") {
             // No `--insecure` flag beside crane's in PetClinic: docker's TLS policy for a registry is
-            // the engine's configuration, not a per-command switch.
             sh(stageOrSkip("publish", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
@@ -646,16 +569,7 @@ pipeline {
 
     post {
         always {
-            // The object-lane publication of the real JUnit reports (PKH-378). The step is
-            // `core.junit.publishReports`: it captures the selected reports through the run's
-            // archive port FIRST — write-once bytes sealed at their digest address — and parses
-            // the CAPTURE, never the workspace file again, so the receipt's digest and size are
-            // read back from the store. The worker then carries every captured file to the Fabric
-            // Core over the object lane (spool → upload → custody), and a later download is served
-            // only when its bytes hash to the digest the receipt declared. `required = false` keeps
-            // an absent selection an ABSENT verdict, never a pass invented from nothing; the
-            // zero-test report of a suite the environment could not run parses whole and says
-            // nothing ran. It is a `post` step so a failed suite never costs the publication.
+ // The object-lane publication of the real JUnit reports. The step is
             publishJUnitReports("junit-reports/*/junit.xml", required = false)
         }
     }

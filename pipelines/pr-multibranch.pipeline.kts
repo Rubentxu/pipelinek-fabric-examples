@@ -1,32 +1,4 @@
 // The pull-request pipeline: what a Jenkins multibranch job runs for a branch or a pull request.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `pr-multibranch.pipeline.yaml`. Nothing here names a registry,
-// a cluster or a token.
-//
-// **What it shows.** A change under review is checked out by its ref (`refs/pull/<n>/head`, a
-// branch, or the pinned commit), the files it touches are listed against the base it will merge
-// into, the unit suite of the project runs on exactly that checkout, and the verdict goes back to
-// the SCM as a commit status. The project is spring-projects/spring-petclinic.
-//
-// **The profile says which stages run.** `quick` checks out, lists the change and runs the unit
-// suite; `developer` also packages; `real-ci` also builds the image. A stage the profile does not
-// run is still declared and says `NOT_RUN` with the reason: a skipped stage that reported green
-// would certify something that never ran.
-//
-// **Nothing leaves the worker unless the run declares it.** The commit status needs
-// `PR_REPORT_STATUS=true` and the credential `pr-status-token`; the image needs `PR_PUBLISH=true`
-// and its registry values. Without them the stage says NOT_RUN and its reason.
-//
-// **Product gap (declared, not simulated).** A multibranch job is a Jenkins job type that DISCOVERS
-// branches and pull requests and creates one child job per head. PipelineK Fabric has no such job
-// type: the pipeline below is what each child runs, and the ref is a parameter. Discovery and
-// the per-branch jobs are not provided by the product.
-//
-// **The JUnit XML is published even when the suite fails**: surefire's reports are staged into
-// `junit-reports/unit/junit.xml`, declared with `junitResults`, and a last step replays the verdict.
-//
-// Run: pipelinek run pr-multibranch.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
@@ -43,13 +15,13 @@ pipeline {
         "real-ci" to setOf("prepare", "changes", "unit", "package", "artifacts", "image", "status"),
     )
 
-    /** The stages that reach outside the worker, and the variable that has to say `true` for each. */
+    // The stages that reach outside the worker, and the variable that has to say `true` for each.
     val declaredBy: Map<String, String> = mapOf("status" to "PR_REPORT_STATUS", "image" to "PR_PUBLISH")
 
     val activeProfile: String = System.getenv("PR_PROFILE") ?: ""
     val workDir: String = System.getenv("PR_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this run, or nothing when it runs. */
+    // Why a stage does not run in this run, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         declaredBy[stage]?.let { System.getenv(it) != "true" } == true -> "not-declared-${declaredBy[stage]}-is-not-true"
@@ -63,7 +35,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -72,10 +44,7 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    /**
-     * Runs the maven goals of a suite, stages surefire's real XML under `junit-reports/<suite>`,
-     * and records the verdict in a marker: publication first, failure second.
-     */
+    // Runs the maven goals of a suite, stages surefire's real XML under `junit-reports/<suite>`,
     fun suiteScript(suite: String, mavenArgs: String): String = bash("""
         set -eu
         $loadEnv
@@ -102,7 +71,7 @@ pipeline {
         echo "§verdict" > "§workspace/junit-reports/$suite/verdict"
     """)
 
-    /** The last step of a suite's stage: the verdict the marker carries decides the stage. */
+    // The last step of a suite's stage: the verdict the marker carries decides the stage.
     fun replayVerdict(suite: String): String = bash("""
         set -eu
         verdict=§(cat "junit-reports/$suite/verdict" 2>/dev/null || echo no-verdict)
@@ -114,7 +83,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // otherwise indent the EXPORTS terminator and the heredoc would never close.
             val head = bash("""
                 set -eu
                 mkdir -p ${shellQuoted(workDir)}

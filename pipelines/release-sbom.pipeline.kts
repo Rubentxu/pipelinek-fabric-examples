@@ -1,32 +1,4 @@
 // The release pipeline: version, changelog, tag, build, SBOM and digests of a Python application.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `release-sbom.pipeline.yaml`. Nothing here names a registry,
-// a remote or a token.
-//
-// **What it shows.** The backend of fastapi/full-stack-fastapi-template is checked out at a pinned
-// commit with its history. The release version is read from `pyproject.toml` (or `REL_VERSION`),
-// refused unless it is a semantic version no tag already uses, and the changelog is the commit
-// subjects since the previous tag. The locked environment is synced, the no-database tests run,
-// `uv build` produces the wheel and the sdist, a CycloneDX SBOM is generated from the LOCKED
-// requirements, and every artifact gets a SHA-256 in `SHA256SUMS`. The artifacts are archived.
-//
-// **The profile says which stages run.** `quick` versions, changelogs, tests and builds; `developer`
-// adds the SBOM and the archived artifacts; `real-ci` adds the image and the tag. A stage that
-// does not run says `NOT_RUN` and why.
-//
-// **Nothing is published unless the run declares it.** The image needs `REL_PUBLISH=true` and its
-// registry values; the pushed tag needs `REL_PUSH_TAG=true` and two secret-text credentials,
-// `release-git-user` and `release-git-password`, bound only inside the step that pushes. They are
-// two strings and not one user/password pair because the credential broker serves no pair kind.
-// Without them the stages say NOT_RUN. The tag is annotated and created in the checkout; pushing
-// it is the declared act.
-//
-// **Product gap (declared, not simulated).** The SBOM is a build artifact: there is no step that
-// signs it or attaches it to the image as an attestation, and no step that creates a release page
-// on the SCM host. The digests are the evidence this pipeline can give.
-//
-// Run: pipelinek run release-sbom.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.dsl.StepSpec
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
@@ -46,7 +18,7 @@ pipeline {
         ),
     )
 
-    /** The stages that reach outside the worker, and the variable that has to say `true` for each. */
+    // The stages that reach outside the worker, and the variable that has to say `true` for each.
     val declaredBy: Map<String, String> = mapOf("image" to "REL_PUBLISH", "tag" to "REL_PUSH_TAG")
 
     val activeProfile: String = System.getenv("REL_PROFILE") ?: ""
@@ -65,7 +37,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->

@@ -1,15 +1,4 @@
 # The manifest of nightly-scan.pipeline.kts: what the script runs with.
-#
-# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
-# at, and the audit tool, pinned to a version. Overridable values are the ones a run may set; every
-# one has a safe public default. The default profile is quick and the default audit mode is
-# report: the run publishes nothing, deploys nothing and does not fail because an advisory
-# appeared overnight. enforce makes a finding fail the run.
-#
-# The schedule is NOT in this file: it belongs to the Jenkins job (a cron trigger), and the DSL has
-# no way to declare it; the script says so as a product gap.
-#
-# The manifest names no template and no cluster: where the workers run is the operator's binding.
 metadata:
   version: "1"
   labels:

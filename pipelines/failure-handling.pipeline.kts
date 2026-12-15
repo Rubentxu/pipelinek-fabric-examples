@@ -1,33 +1,4 @@
 // The failure-handling pipeline: retry, timeout, a handled failure, and what `post` does about it.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `failure-handling.pipeline.yaml`. Nothing here names a
-// registry, a cluster or a token.
-//
-// **What it shows.** The backend of fastapi/full-stack-fastapi-template is checked out at a pinned
-// commit and its no-database tests run inside `retry`. Three FIXTURES then exercise the failure
-// machinery on purpose, each one named as a fixture in its own stage and in the log:
-//   * `flaky-fixture`: a step that fails on its first two attempts and passes on the third, inside
-//     `retry(3)`: the run is green and the log says how many attempts it took;
-//   * `timeout-fixture`: a step that sleeps longer than its `timeout`: the timeout kills it, and
-//     `catchError` turns that failure into an UNSTABLE run instead of a red one;
-//   * `post`: `always` writes the closing summary, `failure`, `unstable` and `aborted` each say
-//     what happened, and the notification (a webhook POST) fires from `post` when it is declared.
-// The tests are real; the fixtures exist only because a pipeline that never fails cannot show what
-// it does when it fails.
-//
-// **The profile says which stages run.** `quick` runs the tests and the flaky fixture and ends
-// SUCCESS; `developer` and `real-ci` add the timeout fixture, so the run ends UNSTABLE by design.
-// A stage that does not run says `NOT_RUN` and why.
-//
-// **Nothing leaves the worker unless the run declares it.** The notification needs
-// `FAIL_NOTIFY_URL`; without it the post steps print `notify=NOT_RUN reason=no-url-declared`.
-//
-// **Product gap (declared, not simulated).** `post` steps are `sh` and `echo` only (no
-// credential binding, no step plugins), so a notification that needs a token cannot be sent from
-// `post`; the webhook of this example carries none.
-//
-// Run: pipelinek run failure-handling.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
@@ -58,7 +29,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -67,7 +38,7 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    /** What `post` says and, when a webhook is declared, sends: the outcome, and nothing secret. */
+    // What `post` says and, when a webhook is declared, sends: the outcome, and nothing secret.
     fun closing(outcome: String): String {
         val notify = if (notifyUrl.isBlank()) {
             "echo notify=NOT_RUN reason=no-url-declared"
@@ -161,7 +132,6 @@ pipeline {
             val reason = reasonToSkip("timeout-fixture")
             if (reason != null) sh("echo timeout-fixture=NOT_RUN reason=$reason") else {
                 // FIXTURE: the step sleeps for ten times its timeout. The timeout kills it and
-                // catchError turns that failure into an UNSTABLE run: the stage is handled, the run is not green.
                 catchError {
                     timeout(timeoutSeconds, "SECONDS") {
                         sh("echo timeout-fixture: sleeping past the timeout of ${timeoutSeconds}s; sleep ${timeoutSeconds * 10}")

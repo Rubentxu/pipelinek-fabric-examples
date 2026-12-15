@@ -1,22 +1,4 @@
 // Ejemplo alojado de PetClinic (Maven) para un job inline de Jenkins/Fabric.
-//
-// Es el script probado en vivo en fabric-dev (job ejemplo-pipeline-real,
-// PKH-664, versionado en PKH-672) escrito para correr como inlineScript de
-// un PipelineKFlowDefinition: a diferencia del canónico
-// ../petclinic-maven.pipeline.kts, no lee System.getenv, no declara perfiles
-// y no fija el commit de upstream (clona la rama main y registra el commit
-// que midió). Para la vía `pipelinek run` local con manifiesto, usa el
-// canónico; este es el ejemplo de las ocho etapas de Jenkins (checkout,
-// compile, unit-tests, quality-gate en paralelo, package, stash-restore,
-// report, summary) tal cual se usa en alojado.
-//
-// Requiere una plantilla de flota con toolchain Maven/JDK y git (en
-// fabric-dev, worker-maven, con el entorno de plantilla vacío: este script
-// no necesita variables) y salida a github.com y Maven Central. El jar es
-// fino (-Dspring-boot.repackage.skip=true) y el repo local de Maven vive en
-// /var/lib/pipelinek/spool/petclinic-hosted porque el scratch tmpfs del
-// worker es de 256 MiB. Detalle y límites: README.md de este directorio y
-// manifiesto gemelo petclinic-hosted.pipeline.yaml.
 
 pipeline {
     stages {

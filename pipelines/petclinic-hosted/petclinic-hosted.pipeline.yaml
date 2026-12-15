@@ -1,18 +1,4 @@
 # El manifiesto de petclinic-hosted.pipeline.kts: con qué corre en alojado.
-#
-# Este es el gemelo del ejemplo alojado, no del canónico: el script es el
-# inlineScript de un job de Jenkins/Fabric (PipelineKFlowDefinition) y no
-# lee el entorno (`System.getenv` no aparece), no declara perfiles y no
-# publica nada fuera del worker. Por eso aquí no hay `env` ni `overridable`
-# a la manera del canónico `../petclinic-maven.pipeline.yaml`: los valores
-# con los que corre están fijos en el script y se declaran abajo tal cual.
-# Cambiarlos exige editar el script, no fijar una variable.
-#
-# El manifiesto no nombra una plantilla de flota concreta ni un clúster: en
-# alojado, la plantilla es la concesión pipelineKey -> plantilla del job (en
-# fabric-dev, worker-maven, porque la imagen trae el toolchain Maven/JDK y
-# git que el script usa y su entorno de plantilla va vacío). Quién concede
-# qué plantilla es fijación del operador, como en el canónico.
 metadata:
   version: "1"
   labels:
@@ -21,8 +7,6 @@ metadata:
   annotations:
     upstream: spring-projects/spring-petclinic
     # Sin pin a propósito, como en el script vivo: clona la rama main y el
-    # informe de la corrida registra el commit que midió. El commit fijado
-    # del canónico es el de ../petclinic-maven.pipeline.yaml.
     upstream-ref: main (sin fijar)
 spec:
   requirements:
@@ -32,10 +16,6 @@ spec:
     # Fijos en el script (etapa checkout), no variables de entorno.
     sourceUrl: https://github.com/spring-projects/spring-petclinic.git
     # Scratch del worker de alojado: el tmpfs de control es de 256 MiB, así
-    # que el repo local de Maven y TMPDIR viven en el spool. El HOME y el
-    # proyecto van bajo el workspace (ejemplo-home/, ejemplo-work/).
     spoolDir: /var/lib/pipelinek/spool/petclinic-hosted
     # Jar fino a propósito (-Dspring-boot.repackage.skip=true en package):
-    # el jar gordo de Spring Boot no cabe pensado para ese límite medido en
-    # PKH-664. Ver README.md de este directorio.
     packageJar: thin (sin repackage)

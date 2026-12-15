@@ -1,34 +1,4 @@
 // The promotion pipeline: dev, then staging, then production, each step behind a human approval.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `promotion-input.pipeline.yaml`. Nothing here names a
-// registry, a cluster or a namespace.
-//
-// **What it shows.** spring-petclinic is checked out at a pinned commit, its unit suite runs, its
-// jar is packaged and appended to a base image by digest. The image is then deployed to an
-// ephemeral dev namespace and smoke-tested; a person answers `input` ("promote to staging?");
-// staging gets the SAME image digest; a second `input` guards production. The temporary
-// namespaces are deleted by a trap of the step that created them, green, red or terminated.
-//
-// **The profile says which stages run.** `quick` builds and tests, with no gate and nothing
-// deployed. `developer` adds the two approval gates and prints what each approved promotion
-// WOULD deploy. `real-ci` adds the image and, only with `PROMO_DEPLOY=true`, the real deployments.
-//
-// **Nothing is deployed unless the run declares it.** Production is a second declaration:
-// `PROMO_PROD=true` AND a `PROMO_PROD_NAMESPACE`. Production is never an ephemeral namespace and
-// is never deleted by this pipeline. Every value a deployment needs is checked before anything is
-// built.
-//
-// **Who may answer.** The `input` is answered by whoever has the Build permission on the job in
-// Jenkins; the `submitter` field of the step does not widen or narrow that (product behaviour,
-// documented in the Fabric guide).
-//
-// **Product gap (declared, not simulated).** A `post { always }` block cannot bind a credential
-// (`withCredentials` is not offered to post steps), so the cleanup of the ephemeral namespaces
-// cannot live in `post`; it lives in the step that holds the kubeconfig. A run killed with SIGKILL
-// leaves its namespace behind (labelled `pipelinek.io/ephemeral=true`, so it can be swept).
-//
-// Run: pipelinek run promotion-input.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
@@ -49,7 +19,7 @@ pipeline {
         ),
     )
 
-    /** Stages that change a registry or a cluster: they need `PROMO_DEPLOY=true`. */
+    // Stages that change a registry or a cluster: they need `PROMO_DEPLOY=true`.
     val deployingStages = setOf("image", "deploy-dev", "deploy-staging", "deploy-prod")
 
     val activeProfile: String = System.getenv("PROMO_PROFILE") ?: ""
@@ -72,7 +42,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -82,12 +52,7 @@ pipeline {
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
     val kubeconfig = dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("promo-kubeconfig", "PROMO_KUBECONFIG")
 
-    /**
-     * Deploys the image BY DIGEST into the namespace, waits for it and smoke-tests it. An ephemeral
-     * namespace is deleted by a trap of the same step that created it: a `post` block cannot bind a
-     * credential, so the cleanup has to live where the credential does, and it runs green, red or
-     * terminated.
-     */
+    // Deploys the image BY DIGEST into the namespace, waits for it and smoke-tests it. An ephemeral
     fun deployScript(environment: String, namespaceExpr: String, ephemeral: Boolean): String = bash("""
         set -eu
         $loadEnv

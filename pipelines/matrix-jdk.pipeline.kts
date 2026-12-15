@@ -1,27 +1,4 @@
 // The matrix pipeline: the same suite on several Java release targets, one parallel branch each.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `matrix-jdk.pipeline.yaml`. Nothing here names a registry
-// or a cluster.
-//
-// **What it shows.** The unit suite of spring-petclinic compiles and runs once per entry of
-// `MATRIX_RELEASES` (default 17 and 21), each in a branch of its own over its own copy of the
-// checkout, so no branch reads the other's `target/`. Every branch stages its real surefire XML
-// under `junit-reports/<release>/`, each report is declared with `junitResults`, and the matrix
-// report (`artifacts/matrix-report.md`) puts one row per release. A branch that fails does not
-// hide the others: the stage ends red AFTER every branch has reported.
-//
-// **Product gap (declared, not simulated).** A Jenkins matrix selects a toolchain per cell (a JDK
-// per axis value). A branch of this DSL cannot choose its agent or its toolchain image: every
-// branch runs on the worker the pipeline got, with ONE JDK. The matrix below therefore varies the
-// Java RELEASE the project compiles and tests for (`-Djava.version=<n>`, the language level and
-// API surface), not the JDK that runs the build. A cell per installed JDK is not provided.
-//
-// **The profile says which stages run.** `quick` runs the matrix; `developer` adds the package of
-// the highest release; `real-ci` adds the image. A stage that does not run says `NOT_RUN` and why;
-// the image also needs `MATRIX_PUBLISH=true` and its registry values.
-//
-// Run: pipelinek run matrix-jdk.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
@@ -44,7 +21,7 @@ pipeline {
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("MATRIX_PUBLISH") == "true"
     val workDir: String = System.getenv("MATRIX_WORK_DIR") ?: ""
 
-    /** The release targets of the matrix: the declared list, and only whole numbers. */
+    // The release targets of the matrix: the declared list, and only whole numbers.
     val releases: List<String> = (System.getenv("MATRIX_RELEASES") ?: "")
         .split(",").map { it.trim() }.filter { it.matches(Regex("[0-9]{1,2}")) }
 
@@ -61,7 +38,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -70,7 +47,7 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    /** One cell of the matrix: its own copy of the checkout, its own XML, its own verdict marker. */
+    // One cell of the matrix: its own copy of the checkout, its own XML, its own verdict marker.
     fun cellScript(release: String): String = bash("""
         set -eu
         $loadEnv
@@ -131,7 +108,6 @@ pipeline {
             """))
         }
         // A stage holds either a parallel body or steps, never both: the cells are one stage and
-        // the publication and the verdict of the cells are the next.
         stage("matrix") {
             val reason = reasonToSkip("matrix")
             if (reason != null) {

@@ -1,21 +1,4 @@
 # The manifest of productcatalog-go.pipeline.kts: what the script runs with.
-#
-# The upstream is GoogleCloudPlatform/microservices-demo, licensed Apache-2.0 — compatible with
-# this examples repository, and the pipeline only reads its source: the bounded slice is
-# src/productcatalogservice, one self-contained Go service.
-#
-# Fixed values are the ones this pipeline brings: the upstream project, the commit it is fixed at,
-# the slice inside it, and the host Go toolchain version the quick-profile evidence was measured
-# with. Overridable values are the ones a run may set; every one has a safe public default. The
-# default profile is quick, and the default is not to publish or deploy anything: a run that wants
-# real-ci with a publication must declare the registries, the tag and the namespace, and the script
-# refuses before it builds anything when one of them is missing.
-#
-# GO_OCI_TOOLCHAIN_IMAGE is the opt-in container path: real-ci rebuilds the slice inside it only
-# when it is named by digest (@sha256), and it says NOT_RUN with the reason otherwise. The quick
-# profile pulls no container image at all.
-#
-# The manifest names no template and no cluster: where the workers run is the operator's binding.
 metadata:
   version: "1"
   labels:
