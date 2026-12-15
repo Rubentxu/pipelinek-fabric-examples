@@ -502,18 +502,28 @@ def _cargo_index_path(name: str) -> str:
     return f"{prefix}/{lowered}"
 
 
-def parse_dotnet_project(text: str) -> tuple[list[str], list[tuple[str, str]], str]:
+def parse_dotnet_project(text: str, central_text: str = "") -> tuple[list[str], list[tuple[str, str]], str]:
     try:
         project = ET.fromstring(text)
     except ET.ParseError as exc:
         return [f"the project file does not parse ({exc})"], [], ""
+    central_versions: dict[str, str] = {}
+    if central_text:
+        try:
+            central = ET.fromstring(central_text)
+        except ET.ParseError as exc:
+            return [f"Directory.Packages.props does not parse ({exc})"], [], ""
+        for element in central.iter():
+            if _local(element.tag) == "PackageVersion" and element.get("Include") and element.get("Version"):
+                central_versions[element.get("Include", "").lower()] = element.get("Version", "")
     targets = []
     declared = 0
     for element in project.iter():
         if _local(element.tag) != "PackageReference":
             continue
         declared += 1
-        package_id, version = element.get("Include", ""), element.get("Version", "")
+        package_id = element.get("Include", "")
+        version = element.get("Version", "") or central_versions.get(package_id.lower(), "")
         if package_id and version and "${" not in version:
             lowered = package_id.lower()
             targets.append(
@@ -523,7 +533,10 @@ def parse_dotnet_project(text: str) -> tuple[list[str], list[tuple[str, str]], s
                 )
             )
     targets.sort()
-    detail = f"project file parses ({declared} PackageReference(s); no packages.lock.json is declared, so no NuGet restore is implied)"
+    detail = (
+        f"project file parses ({declared} PackageReference(s), {len(targets)} with a resolved NuGet version"
+        f"{' from Directory.Packages.props' if central_versions else ''}; no packages.lock.json is declared, so no NuGet restore is implied)"
+    )
     return [], targets, detail
 
 
@@ -582,7 +595,15 @@ def check_lock(example: Example, state: PinState, budget: int, timeout: int) -> 
         text = show_text(repo, sha, project_path, timeout)
         if text is None:
             return False, f"lock missing: {project_path} is not in the pinned tree"
-        parsed = parse_dotnet_project(text)
+        central_text = ""
+        directory = str(Path(project_path).parent)
+        while True:
+            candidate = _join(directory, "Directory.Packages.props")
+            central_text = show_text(repo, sha, candidate, timeout) or ""
+            if central_text or directory in ("", "."):
+                break
+            directory = str(Path(directory).parent)
+        parsed = parse_dotnet_project(text, central_text)
     else:
         return True, f"ecosystem {example.language or 'unknown'} has no recognised lockfile here; only the SHA was checked"
     problems, targets, detail = parsed
