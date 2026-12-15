@@ -172,3 +172,12 @@ credential; `input` carries no value and no diff; no signing or attestation step
 (the quick or developer profile for real, and a real-ci run that declares everything and stops at
 the first refusal to prove the plan builds). Running them end to end inside the custom Jenkins is
 not claimed here: it needs a worker with the toolchain and, for four of them, a registry or a cluster.
+
+## Revalidación de pins upstream
+
+Cada canónico fija su upstream en un commit. `python3 tools/check-pins.py` comprueba, sin
+construir nada y sin clonar entero, que ese SHA sigue alcanzable (fetch puntual) y que el
+lockfile de ese commit parsea y resuelve en la muestra barata de su ecosistema; deja una línea
+de recibo por ejemplo y sale con código distinto de cero si algo falla. Los ejemplos alojados,
+sin pin por diseño, salen como `SKIP`. El detalle, la invocación y el recibo de la primera
+corrida están en [`../docs/revalidacion-pins.md`](../docs/revalidacion-pins.md).
