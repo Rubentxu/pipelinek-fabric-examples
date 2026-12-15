@@ -1,36 +1,4 @@
 // The credentials pipeline: a secret that exists only inside the block that needs it.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `scoped-credentials.pipeline.yaml`. A secret is never a value
-// of the manifest: it is the ID of a credential the operator registered, and the run resolves it
-// only inside `withCredentials`.
-//
-// **What it shows.** spring-petclinic is checked out at a pinned commit, a subset of its unit
-// suite runs, and its jar is packaged. Then:
-//   * `bind-check` binds a token and a registry login and proves, from inside the step, that (1)
-//     they are present, (2) neither the token nor the password was written to the workspace (a
-//     leak scan of the files this run produced), and (3) only their LENGTH is printed;
-//   * the next step proves the binding is gone: the variables are not in its environment;
-//   * `push` (declared, off by default) logs in to the registry with the login, appends the jar to a
-//     base image and pushes it, with the password reaching `crane` on a pipe and never on a command line.
-// The registry login is two secret texts, the user and the password, and not one user/password
-// pair: the credential broker serves no pair kind, and a pair would refuse the run before it starts.
-// Masking of a value that IS printed is the console's job and is measured where the console is read
-// (the Jenkins build page), not asserted from inside the run that writes it.
-//
-// **The profile says which stages run.** `quick` builds and tests; `developer` adds the credential
-// check (needs the three credentials registered); `real-ci` adds the push. A stage that does not
-// run says `NOT_RUN` and why: `credential-check-not-declared` is not a pass.
-//
-// **Nothing leaves the worker unless the run declares it.** The credential check needs
-// `CRED_CHECK=true`, the push needs `CRED_PUBLISH=true` and its registry values.
-//
-// **Product gap (declared, not simulated).** `post` blocks cannot bind a credential, so nothing
-// that needs a secret can run in `post { always }`; and the DSL offers no step to ask whether a
-// credential id is registered, so a missing credential is discovered when its binding is opened,
-// as a failed step, not as a refusal before the build.
-//
-// Run: pipelinek run scoped-credentials.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.dsl.StepSpec
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
@@ -48,7 +16,7 @@ pipeline {
         "real-ci" to setOf("prepare", "unit", "package", "bind-check", "binding-gone", "push"),
     )
 
-    /** The stages that need a registered credential, and the variable that has to say `true` for each. */
+    // The stages that need a registered credential, and the variable that has to say `true` for each.
     val declaredBy: Map<String, String> = mapOf(
         "bind-check" to "CRED_CHECK", "binding-gone" to "CRED_CHECK", "push" to "CRED_PUBLISH",
     )
@@ -69,7 +37,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->

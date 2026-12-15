@@ -1,51 +1,7 @@
 // The canonical .NET pipeline: Basket.UnitTests from dotnet/eShop.
-//
-// This file holds the logic only. The values it runs with (the profile, the SDK image, the format
-// gate, the registry) come from the environment, and the manifest beside it declares them:
-// `eshop-dotnet.pipeline.yaml`. Nothing here names a publication registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green would
-// certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit the
-// manifest names, then checks that the commit it holds is that one. A branch is a name somebody can
-// move; a run that measured whatever the branch held today would measure a moving target.
-//
-// **The slice is bounded.** dotnet/eShop is a whole application: several APIs, a MAUI client, an
-// Aspire AppHost and nine test assemblies. This pipeline builds and tests `tests/Basket.UnitTests`
-// only — a self-contained MSTest assembly whose fakes are NSubstitute mocks of the repository
-// interface, so it needs no database, no broker, no browser and no live app host. The
-// FunctionalTests drive the whole application through Playwright and are out of scope by
-// definition, the MAUI client tests need workloads the SDK image does not carry, and the other
-// unit assemblies pull several of the application projects into the build for no additional law.
-// The manifest names the slice, and the prepare stage refuses when the pinned commit does not
-// hold it.
-//
-// **The toolchain is containerized and pinned by digest.** The worker that measures this reference
-// has no dotnet on its PATH: unlike the other pipelines of this directory, quick cannot compile
-// with a host toolchain. Every compile, test and format command therefore runs inside the SDK
-// image the manifest names — `mcr.microsoft.com/dotnet/sdk`, the canonical public registry of the
-// .NET images, referenced by @sha256 digest so the toolchain cannot move under the run — and the
-// quality stage refuses when the SDK inside that container is not the version global.json pins.
-// A run that compiled with an unnamed compiler describes no build.
-//
-// **The format check is not a promise the source made.** Upstream CI builds the app and does not
-// format it, and the pinned source is not format-clean. A gate that is red on every commit of the
-// source protects nothing, so `format` reports NOT_RUN with that reason unless the operator turns
-// it on with DOTNET_FORMAT_GATE=true; turning it on makes it a real gate that fails on violations.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `DOTNET_PUBLISH=true`. Then every value the publication needs must be declared, and a missing
-// one refuses the run before anything is built. The reference stops at publish: Basket.API serves
-// only beside the Redis and the message bus the application wires around it, so this slice has no
-// standalone staging story, and inventing one would certify a topology the source does not ship.
-//
-// Run: pipelinek run eshop-dotnet.pipeline.kts (with the manifest's values in the environment)
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "DOTNET_PROFILE",
         "DOTNET_WORK_DIR",
@@ -63,7 +19,7 @@ pipeline {
         "DOTNET_BASE_IMAGE",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "quality", "unit"),
         "developer" to setOf("prepare", "quality", "unit", "format"),
@@ -72,42 +28,35 @@ pipeline {
         ),
     )
 
-    /** The stage that changes a registry. It runs only when the publication is enabled. */
+    // The stage that changes a registry. It runs only when the publication is enabled.
     val publishingStages = setOf("publish")
 
     val activeProfile: String = System.getenv("DOTNET_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("DOTNET_PUBLISH") == "true"
     val workDir: String = System.getenv("DOTNET_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
 
-    /**
-     * The pinned SDK container running one shell command. The tree and the two caches come in as
-     * bind mounts with `:z`, the relabel SELinux-enforcing workers need and a no-op elsewhere.
-     * No `--user` is passed: on a rootless engine the container user already IS the host worker,
-     * and mapping the host uid would land it outside the namespace's uid range, where every write
-     * into the mounted tree is denied. The caches live in the work directory so the stages of one
-     * run restore once instead of three times.
-     */
+    // The pinned SDK container running one shell command. The tree and the two caches come in as
     fun containerRun(inner: String): String = """
         docker run --rm \
           -v "${'$'}DOTNET_WORK_DIR/project":/src:z -w /src \
@@ -124,11 +73,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close. The last
-            // line of the file rewrites the work directory as an absolute path on purpose: a
-            // stage that cd's into the checkout must still find its own summary helper, and the
-            // container engine reads the source of a bind mount as an absolute path and nothing
-            // else.
             val envFile = exportLines() + "\n" + """
                 DOTNET_WORK_DIR="$(cd "$(dirname ${shellQuoted("$workDir/env.sh")})" && pwd)"
                 export DOTNET_WORK_DIR

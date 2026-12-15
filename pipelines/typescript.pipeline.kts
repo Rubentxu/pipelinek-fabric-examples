@@ -1,50 +1,9 @@
 // The canonical TypeScript reference pipeline.
-//
-// This file holds the logic only. The values it runs with (the profile, the coverage floor, the
-// registry, the namespace) come from the environment, and the manifest beside it declares them:
-// `typescript.pipeline.yaml`. Nothing here names a registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green
-// would certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit
-// the manifest names, then checks that the commit it holds is that one. The lockfile the checkout
-// brings is the pin of the toolchain: dependencies resolve with `npm ci`, never with `npm install`.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `TS_PUBLISH=true`. Then every value the publication needs must be declared, and a missing one
-// refuses the run before anything is built.
-//
-// **The directed test is per origin.** The SCM origin is tested by the pinned checkout plus the
-// real vitest unit suite in `quick`; the GitOps origin is tested by `manifests` and `deliver`
-// under `real-ci` with publication on. The container stage is a smoke, not a duplicate: it boots
-// the published-shaped image, which is the assurance the in-process e2e (same code, no packaging)
-// does not give. The full auth-certification lives in the e2e cert front (PKH-267..271), not here.
-//
-// **The JUnit XML is published even when the suite fails.** Vitest writes its real report with its
-// own switches — `--reporter=junit --outputFile.junit=$TS_WORK_DIR/reports/<suite>/junit.xml` —
-// and each test stage copies that file, green or red, into `junit-reports/<suite>/junit.xml` at the
-// workspace root. The next step publishes it with the SDK's `junit.results` (`junitResults(...)`):
-// the step reads THE declared path — the publication no longer depends on the `*.xml` name glob —
-// parses the report, and records its declared totals as a typed receipt; a report that is missing
-// or is not junit-xml never passes. A last step replays the failure verdict carried in
-// `junit-reports/<suite>/verdict`, which remains the sole judge of the stage. A suite the profile
-// does not run stages no XML and reports NOT_RUN: publication never invents a result.
-//
-// **La publicación es `junit.results`, no un glob de nombres.** El paso declara EL informe
-// (`junitResults("junit-reports/<suite>/junit.xml", ".", failOnFailure = false)`); con
-// `failOnFailure = false` el paso acredita (parsea y recibe) y el veredicto lo dicta el replay,
-// como siempre en este ejemplo. El SDK registrado por el runtime instalado (pipeline-kotlin
-// 0.97.0+, plugin oficial `junit` 0.1.0) es el que lo ejecuta.
-//
-// Run: pipelinek run typescript.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "TS_PROFILE",
         "TS_WORK_DIR",
@@ -63,7 +22,7 @@ pipeline {
         "TS_APP_PORT",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "quality", "build", "unit"),
         "developer" to setOf("prepare", "quality", "build", "unit", "e2e", "coverage"),
@@ -73,30 +32,30 @@ pipeline {
         ),
     )
 
-    /** The stages that change a registry or a cluster. They run only when the publication is enabled. */
+    // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
     val activeProfile: String = System.getenv("TS_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("TS_PUBLISH") == "true"
     val workDir: String = System.getenv("TS_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
@@ -104,7 +63,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close.
             val envFile = exportLines() + "\n" + """
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and an npm that wrote its cache under the home of the user would fail there.

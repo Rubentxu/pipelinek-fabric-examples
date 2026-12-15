@@ -1,45 +1,7 @@
 // The canonical Go pipeline: productcatalogservice from GoogleCloudPlatform/microservices-demo.
-//
-// This file holds the logic only. The values it runs with (the profile, the coverage floor, the
-// registry, the namespace) come from the environment, and the manifest beside it declares them:
-// `productcatalog-go.pipeline.yaml`. Nothing here names a registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green would
-// certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit the
-// manifest names, then checks that the commit it holds is that one. A branch is a name somebody can
-// move; a run that measured whatever the branch held today would measure a moving target.
-//
-// **The slice is bounded.** The upstream project is a ten-service demo; this pipeline builds and
-// tests `src/productcatalogservice` only — a self-contained Go module with its own `go.mod`, whose
-// tests are real (product_catalog_test.go drives the catalog loader and the service methods). The
-// manifest names the slice, and the prepare stage refuses when the pinned commit does not hold it.
-//
-// **The toolchain is the host Go, pinned and asserted.** The quick profile pulls no container
-// image: it compiles with the `go` on the PATH, and the quality stage refuses when that compiler
-// is not the version the manifest names — evidence gathered with an unnamed compiler describes no
-// build. `GOTOOLCHAIN=local` stops go from downloading another toolchain behind the run's back to
-// satisfy `go.mod`. The container path keeps its own pin: the service's Dockerfile names its
-// builder by digest, and the real-ci rebuild runs only on an OCI toolchain the operator declares,
-// by digest, or it says NOT_RUN.
-//
-// **The coverage floor measures hand-written code.** The floor applies to the service package, not
-// to the module: `genproto` is machine-generated protobuf, its zero coverage would dilute the
-// number to noise, and no floor on generated code protects anything.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `GO_PUBLISH=true`. Then every value the publication needs must be declared, and a missing
-// one refuses the run before anything is built. The published image is built from the service's
-// own Dockerfile — from the same source the quick profile compiled, not layered on an undeclared
-// base.
-//
-// Run: pipelinek run productcatalog-go.pipeline.kts (with the manifest's values in the environment)
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "GO_PROFILE",
         "GO_WORK_DIR",
@@ -59,7 +21,7 @@ pipeline {
         "GO_APP_PORT",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "quality", "unit"),
         "developer" to setOf("prepare", "quality", "unit", "race", "coverage"),
@@ -69,30 +31,30 @@ pipeline {
         ),
     )
 
-    /** The stages that change a registry or a cluster. They run only when the publication is enabled. */
+    // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
     val activeProfile: String = System.getenv("GO_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("GO_PUBLISH") == "true"
     val workDir: String = System.getenv("GO_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
@@ -100,7 +62,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close.
             val envFile = exportLines() + "\n" + """
                 # The build keeps its caches in the work directory: the root of the image is
                 # read-only, and a go that downloaded its modules under the home of the user would
@@ -386,9 +347,6 @@ pipeline {
         }
         stage("manifests") {
             // The staging deployment keeps the upstream promises of the service: it runs as a
-            // non-root user over a read-only root, and its readiness and liveness are the gRPC
-            // health service the server registers — not an HTTP probe the service does not answer.
-            // DISABLE_PROFILER drops the Google Cloud profiler, which cannot start outside GCE.
             sh(stageOrSkip("manifests", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
@@ -465,8 +423,6 @@ pipeline {
             } else {
                 withCredentials(dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("productcatalog-go-staging-kubeconfig", "E2E_KUBECONFIG")) {
                     // The rollout only completes when the gRPC readiness probe passes against the
-                    // published digest, so kubectl itself is the health gate: a wget of an HTTP
-                    // endpoint this service does not answer would certify a fiction.
                     sh("""
                         set -eu
                         . ${shellQuoted("$workDir/env.sh")}

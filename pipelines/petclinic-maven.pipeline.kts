@@ -1,65 +1,9 @@
 // The canonical PetClinic Maven pipeline.
-//
-// This file holds the logic only. The values it runs with (the profile, the coverage floor, the
-// registry, the namespace) come from the environment, and the manifest beside it declares them:
-// `petclinic-maven.pipeline.yaml`. Nothing here names a registry or a cluster.
-//
-// **The profile says which stages run.** `quick`, `developer` and `real-ci` are the profiles of
-// the laboratory (PKH-038); no other name is accepted. A stage that the profile does not run is
-// still declared, and it says `NOT_RUN` with the reason. A skipped suite that reported green would
-// certify a suite that never executed.
-//
-// **The source is fixed.** The checkout clones the upstream project and moves it to the commit the
-// manifest names, then checks that the commit it holds is that one. A branch is a name somebody can
-// move; a run that measured whatever the branch held today would measure a moving target.
-//
-// **Publication is off by default.** Only `real-ci` can publish, and only when the run sets
-// `PETCLINIC_PUBLISH=true`. Then every value the publication needs must be declared, and a missing
-// one refuses the run before anything is built.
-//
-// **The JUnit XML is published even when the suite fails.** Maven surefire writes its real reports
-// at `target/surefire-reports/TEST-*.xml` whatever the verdict, and each test stage copies them —
-// green or red — into `junit-reports/<suite>/` at the workspace root and aggregates them into the
-// ONE report the stage declares: `junit-reports/<suite>/junit.xml`. The next step publishes it with
-// the SDK's `junit.results` (`junitResults(...)`): the step parses the report, records its declared
-// totals as a typed receipt, and a report that is missing or is not junit-xml never passes. The
-// replay of the verdict — carried in `junit-reports/<suite>/verdict` — stays the sole judge of the
-// stage. A suite the profile does not run stages no XML and reports NOT_RUN: publication never
-// invents a result, and the application JAR stays an ordinary artifact of the package stage,
-// judged exactly as before.
-//
-// **Results and coverage are published even when the suite fails.** The unit stage also archives
-// the per-class `TEST-*.xml` (the controller counts the suite from those) and renders the JaCoCo
-// HTML of the unit suite with `jacoco:report` from the execution data the test JVM left, then
-// publishes the folder with `publishHTML` keeping its own `index.html`. The verdict replay still
-// fails the stage afterwards. The HTML is plain static files: a previewer that isolates it does not
-// run its JavaScript, so the tree and the sort of the report are limited there.
-//
-// **La publicación es `junit.results`, no un glob de nombres.** El paso declara EL informe
-// (`junitResults("junit-reports/<suite>/junit.xml", ".", failOnFailure = false)`); no depende de
-// que el fichero se llame `*.xml`: un informe en cualquier ruta cubierta por la declaración queda
-// publicado. Con `failOnFailure = false` el paso acredita (recibe y parsea) y el veredicto lo sigue
-// dictando el replay, como siempre en estos ejemplos. El SDK registrado por el runtime instalado
-// (pipeline-kotlin 0.97.0+, plugin oficial `junit` 0.1.0) es el que lo ejecuta.
-//
-// **Los bytes viajan por el carril de objetos, no por `archiveArtifacts` (PKH-378).** Un único paso
-// `publishJUnitReports("junit-reports/*/junit.xml", required = false)` en el `post { always }` captura
-// los informes por el puerto de archivo del run —sellado write-once por digest, parseado desde la
-// captura y no desde el fichero vivo—; el worker los sube al Fabric Core (spool → subida → custodia)
-// y la descarga posterior sólo sirve bytes cuyo SHA-256 coincide con el digest que el recibo declaró.
-// Quien publica los informes declarados es el worker por el carril, y la verificación de la descarga
-// se mide sobre el controlador real (lista de artefactos con digest, bytes servidos sólo si cuadran).
-// El stage de artefactos tampoco archiva: los JARs, el SBOM y el informe de cobertura siguen siendo
-// evidencia local del run, nombrada por digest en la consola.
-// Lo que sí se archiva, y es otra cosa, son los XML surefire crudos de cada suite, en el archivo
-// clásico de Jenkins, para que la vista de resultados los tenga tal cual.
-//
-// Run: pipelinek run petclinic-maven.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
-    /** The variables the shell stages read. They are written to `env.sh` by the first stage. */
+    // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "PETCLINIC_PROFILE",
         "PETCLINIC_WORK_DIR",
@@ -78,7 +22,7 @@ pipeline {
         "PETCLINIC_APP_PORT",
     )
 
-    /** The stages each profile runs. The names of the profiles are the laboratory's three, and no others. */
+    // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
     val stagesOfProfile: Map<String, Set<String>> = mapOf(
         "quick" to setOf("prepare", "quality", "unit"),
         "developer" to setOf("prepare", "quality", "unit", "integration"),
@@ -88,30 +32,30 @@ pipeline {
         ),
     )
 
-    /** The stages that change a registry or a cluster. They run only when the publication is enabled. */
+    // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
     val activeProfile: String = System.getenv("PETCLINIC_PROFILE") ?: ""
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("PETCLINIC_PUBLISH") == "true"
     val workDir: String = System.getenv("PETCLINIC_WORK_DIR") ?: ""
 
-    /** Why a stage does not run in this profile, or nothing when it runs. */
+    // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
         stage in publishingStages && !publicationEnabled -> "publication-not-enabled"
         else -> null
     }
 
-    /** The script of a stage, or the line that says it did not run and why. */
+    // The script of a stage, or the line that says it did not run and why.
     fun stageOrSkip(stage: String, script: String): String {
         val reason = reasonToSkip(stage) ?: return script
         return "echo $stage=NOT_RUN reason=$reason"
     }
 
-    /** Quotes a value for the shell, so a value that holds a quote is still one word. */
+    // Quotes a value for the shell, so a value that holds a quote is still one word.
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** The `export` lines the first stage writes: the values of the run, as the shell reads them. */
+    // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
@@ -119,7 +63,6 @@ pipeline {
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
-            // then indent the EXPORTS terminator, and the heredoc would never close.
             val envFile = exportLines() + "\n" + """
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and a Maven that wrote its distribution under the home of the user would fail there.
@@ -452,11 +395,7 @@ pipeline {
                 echo artifact-jacoco=${'$'}(sha256sum artifacts/jacoco.xml | cut -d' ' -f1)
                 echo artifact-sbom=${'$'}(sha256sum artifacts/bom.json | cut -d' ' -f1)
             """.trimIndent()))
-            // No `archiveArtifacts` here (PKH-378): the surefire XMLs the stage copies are published
-            // to the object lane by the ONE `publishJUnitReports` declaration in the `post` block
-            // below, and the coverage and SBOM files stay workspace evidence whose digests the console
-            // names. For the declared reports the lane replaces the Jenkins archive: it is the worker
-            // who carries them to the Fabric Core, not a step that writes to a controller's disk.
+ // No `archiveArtifacts` here: the surefire XMLs the stage copies are published
         }
         stage("publish") {
             sh(stageOrSkip("publish", """
@@ -582,17 +521,7 @@ pipeline {
 
     post {
         always {
-            // The object-lane publication of the real JUnit reports (PKH-378). The step is
-            // `core.junit.publishReports`: it captures the selected reports through the run's
-            // archive port FIRST — write-once bytes sealed at their digest address — and parses
-            // the CAPTURE, never the workspace file again, so the receipt's digest and size are
-            // read back from the store. The worker then carries every captured file to the Fabric
-            // Core over the object lane (spool → upload → custody), and a later download is served
-            // only when its bytes hash to the digest the receipt declared. `required = false` keeps
-            // an absent selection an ABSENT verdict, never a pass invented from nothing: a profile
-            // that ran no suite publishes no report. It is a `post` step so a failed suite never
-            // costs the publication — the red suite's real XML reaches the lane and the replayed
-            // verdict still reddens the run.
+ // The object-lane publication of the real JUnit reports. The step is
             publishJUnitReports("junit-reports/*/junit.xml", required = false)
         }
     }

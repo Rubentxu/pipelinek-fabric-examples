@@ -1,17 +1,4 @@
 # El manifiesto de maquinaria-hosted.pipeline.kts: con qué corre en alojado.
-#
-# Este es el gemelo del ejemplo alojado de maquinaria Jenkins, no un canónico
-# local: el script es el inlineScript de un job de Jenkins/Fabric
-# (PipelineKFlowDefinition) y no lee el entorno para configurarse
-# (`System.getenv` no aparece como configuración; solo lo leyó la sonda
-# PKH-677 para medir que los parámetros del formulario no llegan por ahí).
-# No hay `env` ni `overridable` a la manera de los canónicos: los valores con
-# los que corre son los parámetros del formulario del job, declarados abajo.
-#
-# El manifiesto no nombra una plantilla de flota concreta ni un clúster: en
-# alojado, la plantilla es la concesión pipelineKey -> plantilla del job (en
-# fabric-dev, la base `worker`, porque el script solo necesita shell: sh,
-# expr, sleep y coreutils ya presentes en la imagen del worker).
 metadata:
   version: "1"
   labels:
@@ -20,8 +7,6 @@ metadata:
     jenkins-pattern: retry-timeout-post-parameters
   annotations:
     # Sin upstream: las etapas son fixtures deterministas de segundos
-    # (contador de intentos, sleep cortado por timeout, fallo controlado por
-    # parámetro). Verificado en vivo desde el .pipeline.kts en PKH-677.
     verified-in: fabric-dev (PKH-677)
 spec:
   requirements:
@@ -29,8 +14,6 @@ spec:
     memoryMb: 2048
   fixed:
     # Parámetros del formulario del job: los mismos nombres, tipos y defectos
-    # que declara `parameters {}` en el script. Son la única entrada de la
-    # corrida; ningún valor viaja en el entorno de la plantilla.
     formParameters:
       MAQ_WHO: string, default "mundo"
       MAQ_FAIL: boolean, default false (true fuerza el fallo controlado)

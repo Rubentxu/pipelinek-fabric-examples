@@ -1,34 +1,4 @@
 // The infrastructure-as-code pipeline: validate, plan, policy check, human approval, apply.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `iac-plan-apply.pipeline.yaml`. Nothing here names a cloud, a
-// cluster or a credential.
-//
-// **What it shows.** A Terraform module is formatted-checked and validated, planned into a saved
-// plan file, and the plan is read back as JSON: a plan that would DESTROY anything is refused by
-// the policy stage before a person is asked. The saved plan, its text and its JSON are archived.
-// Then `input` asks a person to approve THAT plan, and `apply` applies exactly the saved plan file
-// (never a fresh plan): what was approved is what is applied. A last stage checks the effect.
-//
-// **The module is a minimal replica, written by the pipeline.** It uses only Terraform's built-in
-// `terraform_data` resource and a `local-exec` provisioner that writes a marker file: no provider
-// is downloaded, no cloud is touched, and the run is the same on every machine that has the
-// `terraform` binary. There is no upstream project to clone; the replica is the module text in the
-// prepare stage. There is also no image: an infrastructure change builds none.
-//
-// **The profile says which stages run.** `quick` validates and plans; `developer` adds the policy
-// check and the archived plan; `real-ci` adds the approval and the apply. A worker without
-// `terraform` says `NOT_RUN` with `terraform-not-installed` for each stage: nothing is simulated.
-//
-// **Nothing is applied unless the run declares it.** `IAC_APPLY=true` is required, and the state is
-// local to the work directory of the run (a remote backend is the operator's choice, not this
-// example's).
-//
-// **Product gap (declared, not simulated).** `input` can ask a yes or no; it cannot show the plan
-// as a diff in the question or carry a value back: the approver reads the archived plan text and
-// the stage log. A Kubernetes-manifests variant needs a cluster and is not part of this example.
-//
-// Run: pipelinek run iac-plan-apply.pipeline.kts (with the manifest's values in the environment)
 
 pipeline {
     val exportedVariables = listOf(
@@ -61,7 +31,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -70,7 +40,7 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    /** The line every terraform stage starts with: no binary, no stage, and the reason is said. */
+    // The line every terraform stage starts with: no binary, no stage, and the reason is said.
     fun needsTerraform(stage: String): String =
         "command -v terraform >/dev/null 2>&1 || { echo $stage=NOT_RUN reason=terraform-not-installed; exit 0; }"
 

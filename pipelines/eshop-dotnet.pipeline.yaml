@@ -1,31 +1,4 @@
 # The manifest of eshop-dotnet.pipeline.kts: what the script runs with.
-#
-# The upstream is dotnet/eShop, licensed MIT (LICENSE at the pinned commit) — compatible with this
-# examples repository, and the pipeline only reads its source: the bounded slice is
-# tests/Basket.UnitTests, one self-contained MSTest assembly whose tests drive the basket service
-# over NSubstitute fakes. The FunctionalTests (Playwright, whole app) and the MAUI client assembly
-# (needs workloads the SDK image does not carry) are out of the slice by design.
-#
-# The worker that measures this reference has no dotnet on its PATH, so the toolchain is the
-# containerized SDK: mcr.microsoft.com/dotnet/sdk — the canonical public registry of the .NET
-# images — pinned to the exact @sha256 digest of the 11.0.100 tag, the SDK version global.json
-# names at the pinned commit. A tag would move under the run; this digest is the reproducible
-# toolchain the manifest promises (the multi-arch index is
-# sha256:2794448a07118a6eaf00f29ab5d2bf44928517ce5ff86505a63a69230374f599; its linux/amd64 platform
-# manifest is sha256:ebb9071906aedf9f85c1d8eeeba3138a22f31d548ab99658ef3943768bf7321d). The quality
-# stage refuses when the SDK inside the container is not the pinned version.
-#
-# Fixed values are the ones this pipeline brings: the upstream project, the commit it is fixed at,
-# the slice inside it, and the SDK image and version. Overridable values are the ones a run may
-# set; every one has a safe public default. The default profile is quick, and the default is not to
-# publish anything: a run that wants real-ci with a publication must declare the registry, the tag
-# and the digest-pinned runtime base image, and the script refuses before it builds anything when
-# one of them is missing. DOTNET_FORMAT_GATE stays false by default because upstream never gates
-# format and the pinned source is not format-clean — turning it on makes the format stage a real
-# gate with real failures, never a green it did not earn.
-#
-# The manifest names no publication registry and no cluster: the registries are empty defaults an
-# operator must fill, and where the workers run is the operator's binding.
 metadata:
   version: "1"
   labels:

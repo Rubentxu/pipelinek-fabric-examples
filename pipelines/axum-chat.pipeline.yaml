@@ -1,18 +1,4 @@
 # The manifest of axum-chat.pipeline.kts: what the script runs with.
-#
-# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
-# at, the toolchain the reference was certified with, and the one example crate of the axum
-# examples workspace the run builds and tests. Overridable values are the ones a run may set;
-# every one has a safe public default. The default profile is quick, and the default is not to
-# publish or deploy anything: a run that wants real-ci with a publication must declare the
-# registries, the tag, the base image and the namespace, and the script refuses before it builds
-# anything when one of them is missing.
-#
-# The name of the pair follows the task (FREF-19 asked for the chat example), the crate follows the
-# evidence: at the pinned commit the chat example holds no test, and example-compression holds
-# eight real #[tokio::test] tests, so the slice of this reference is that crate.
-#
-# The manifest names no template and no cluster: where the workers run is the operator's binding.
 metadata:
   version: "1"
   labels:

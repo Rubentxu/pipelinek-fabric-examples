@@ -1,16 +1,4 @@
 # The manifest of fastapi.pipeline.kts: what the script runs with.
-#
-# Fixed values are the ones this pipeline brings: the upstream project and the commit it is fixed
-# at. Overridable values are the ones a run may set; every one has a safe public default. The
-# default profile is quick, and the default is not to publish or deploy anything: a run that wants
-# real-ci with a publication must declare the registries, the tag and the namespace, and the script
-# refuses before it builds anything when one of them is missing.
-#
-# The application settings (the secret key, the superuser, the database URL) are test scaffolding:
-# safe public defaults, never real credentials. A run that points FASTAPI_DATABASE_URL at a real
-# database is responsible for the credentials that URL carries.
-#
-# The manifest names no template and no cluster: where the workers run is the operator's binding.
 metadata:
   version: "1"
   labels:

@@ -1,33 +1,4 @@
 // The nightly pipeline: dependency audit, optional filesystem scan, flaky-test retry and a report.
-//
-// This file holds the logic only. The values it runs with come from the environment and the
-// manifest beside it declares them: `nightly-scan.pipeline.yaml`. Nothing here names a registry,
-// a cluster or a token.
-//
-// **What it shows.** The backend of fastapi/full-stack-fastapi-template is checked out at a pinned
-// commit and its locked environment is synced. The no-database test suite runs inside `retry`, so
-// a test that fails once is retried and the number of attempts is part of the report. The LOCKED
-// production dependencies are audited with `pip-audit` against the public advisory databases, and,
-// when `trivy` is on the worker, the tree is scanned with it. One run writes one row of
-// `scan-history.tsv` and one `scan-report.md`, archived with the raw scanner output.
-//
-// **The profile says which stages run.** `quick` runs the tests and the dependency audit;
-// `developer` adds the filesystem scan and the archived report; `real-ci` is the same set (a
-// nightly has no image of its own to publish). A scanner that is not installed says `NOT_RUN`
-// with `scanner-not-installed`: a scan that did not run never reports clean.
-//
-// **The audit reports unless told to enforce.** `NIGHT_AUDIT_MODE=report` (default) writes the
-// findings and ends green: advisories change every day for reasons that are not in the commit.
-// `enforce` ends red when a finding exists.
-//
-// **Product gaps (declared, not simulated).**
-//   * The nightly TIMING is a property of the Jenkins job (a cron trigger), not of this script:
-//     the DSL has no `triggers { cron(...) }`. The job that runs this file is scheduled where the
-//     job is configured.
-//   * A step cannot read the artifacts of the PREVIOUS build, so `scan-history.tsv` holds the row
-//     of this run only; the historical series is the sequence of archived files per build.
-//
-// Run: pipelinek run nightly-scan.pipeline.kts (with the manifest's values in the environment)
 
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
@@ -57,7 +28,7 @@ pipeline {
 
     fun shellQuoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
-    /** Shell text: `§` stands for the shell's dollar, so no template escape hides the script. */
+    // Shell text: `§` stands for the shell's dollar, so no template escape hides the script.
     fun bash(text: String): String = text.trimIndent().replace('§', '$')
 
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
@@ -94,8 +65,6 @@ pipeline {
         }
         stage("tests") {
             // The suite runs inside `retry`: an attempt that fails is run again, and every attempt
-            // leaves a line in `attempts`, so the report can say HOW MANY it took. Only the last
-            // attempt's XML is published.
             val reason = reasonToSkip("tests")
             if (reason != null) {
                 sh("echo tests=NOT_RUN reason=$reason")
