@@ -1,0 +1,34 @@
+{
+  "schema": "pipelinek.petclinic-source/1",
+  "examplesCommit": "1af997fbf7683b5e5fbfd540b4eb49b5567416bc",
+  "canonical": [
+    {
+      "path": "pipelines/petclinic-maven.pipeline.kts",
+      "role": "lab-canonical",
+      "sha256": "527c4d93dfce7c7d7f8df0fcd1023fc52d89e4d8fe553f15d3edf2affd0bc183"
+    },
+    {
+      "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
+      "role": "hosted-canonical",
+      "sha256": "af1d2deb2cc8ae07cd5bd8615a3729bf040eab63a111eab645bcf82a3cf239dd"
+    }
+  ],
+  "derived": [
+    {
+      "repo": "pipelinek-fabric-e2e",
+      "siblingEnv": "PETCLINIC_SIBLING_E2E",
+      "path": "pipelines/petclinic.pipeline.kts",
+      "kind": "divergente",
+      "reason": "harness env binding E2E_* and stable laboratory body; stages and Maven commands follow the lab canonical, values come from the harness",
+      "sha256": "8c8b57a6d4270f86a6d9568ea1d8f584330c6dc242c3eec73dc48ae1a39303f8"
+    },
+    {
+      "repo": "pipeline-kotlin",
+      "siblingEnv": "PETCLINIC_SIBLING_PK",
+      "path": "examples/ci-cd/petclinic/petclinic.pipeline.kts",
+      "kind": "divergente",
+      "reason": "template env binding LAB_DIR and APP_* declared in its README; stages and Maven commands follow the lab canonical",
+      "sha256": "29c3f8ef04c577efc9163cd7ea019e1ce3c7c32645fbd4332aa5bbf1203e9b73"
+    }
+  ]
+}
