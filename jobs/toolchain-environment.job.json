@@ -1,0 +1,29 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "toolchain-environment",
+  "title": "Toolchain and reusable environment: a tool by identity and an environment by reference, no image per combination",
+  "pattern": "toolchain-environment",
+  "pipeline": "pipelines/toolchain-environment.pipeline.kts",
+  "manifest": "pipelines/toolchain-environment.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "A tool that the base worker does not carry, pinned by name, version and digest and activated around its steps, and a composite reusable environment pinned by name, revision and lock whose definition carries the same tool and plain variables; each scope prints the version it activated and the output it produced, and ends green only when both match the pins.",
+  "needs": [
+    "the sealed PipelineK runtime 0.106.0 (an older pipelinek on the PATH does not carry these scopes)",
+    "the yq 4.53.3 release installed by identity under a configured tools root (descriptor and manifest included)",
+    "the toolchain-demo environment, revision 1, published in a configured environments catalogue with the lock the script pins",
+    "on Fabric: admission of the pinned environment and a tool broker; both scopes together in one run are refused before the start (see gaps), so each scope runs in its own run there"
+  ],
+  "duration": {
+    "quick": "about 10 seconds, measured: local run",
+    "real-ci": "the same as quick"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the tour worker has no tools root or environments catalogue configured and no way to admit the pinned environment, and a Fabric run cannot carry both scopes at once today (one provider session per service), so the combined example is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "A Fabric service that carries a run's environments cannot also broker its tools (one kind of provider session per service): a run that binds tools inside an environment it activates is refused before it starts, so the two scopes must be split into separate runs on Fabric; locally both providers answer independently and the combined example runs."
+  ],
+  "measured": "run on this machine with the sealed runtime 0.106.0 and a local tools root plus environments catalogue: prepare printed the pins, the tool scope ran yq v4.53.3 from the identity root (tools-scope=ok output=toolchain), the environment scope published its variables and ran the same tool (environment-scope=ok output=true), SUCCESS; without a configured tools root the run refuses by name before any step of the scope runs, FAILURE"
+}
