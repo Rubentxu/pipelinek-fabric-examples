@@ -147,7 +147,7 @@ reason for every `NOT_RUN`, a product gap listed wherever the script declares on
 `python3 tools/catalog.py self-test` plants a defect for each law and demands the check says it.
 
 The six canonical pipelines (`petclinic-maven`, `fastapi`, `productcatalog-go`, `typescript`,
-`axum-chat`, `eshop-dotnet`) are the per-language references. The eight below are the pipelines a
+`axum-chat`, `eshop-dotnet`) are the per-language references. The nine below are the pipelines a
 team knows from Jenkins, each over a real public project (spring-petclinic, or the backend of
 full-stack-fastapi-template) or, for `iac-plan-apply`, a minimal replica the pipeline writes itself:
 
@@ -161,6 +161,7 @@ full-stack-fastapi-template) or, for `iac-plan-apply`, a minimal replica the pip
 | `iac-plan-apply` | infrastructure as code | validate, saved plan, destroy policy, approval, apply of exactly the approved plan |
 | `scoped-credentials` | `withCredentials` | secrets bound only inside their block, a leak scan, a login by standard input |
 | `failure-handling` | retry, timeout, post | a retried fixture, a timeout turned into UNSTABLE, `post` outcomes and a webhook |
+| `toolchain-environment` | tool scope + reusable environment | a tool by identity and a composite environment by pinned reference, no image per combination |
 
 **What the product does not give (declared in each script, listed in each job, never simulated):**
 no multibranch job type (branch and pull-request discovery); no toolchain per parallel branch; no
@@ -172,6 +173,74 @@ credential; `input` carries no value and no diff; no signing or attestation step
 (the quick or developer profile for real, and a real-ci run that declares everything and stops at
 the first refusal to prove the plan builds). Running them end to end inside the custom Jenkins is
 not claimed here: it needs a worker with the toolchain and, for four of them, a registry or a cluster.
+
+## Toolchain por identidad y entorno reutilizable por referencia (`toolchain-environment`)
+
+Enseña a correr con una herramienta que la imagen base no trae **sin construir una imagen por
+combinación**: la etapa `tools` fija `yq` 4.53.3 por nombre, versión y digest y lo activa solo
+alrededor de sus pasos; la etapa `environment` activa el entorno compuesto `toolchain-demo`
+(revisión 1, lock fijado en el pipeline) cuya definición publicada trae la misma herramienta y
+dos variables planas. Cada etapa imprime la versión activada y la salida de un comando real
+sobre datos que el propio pipeline escribe, y solo termina en verde si ambos coinciden con los
+pines. Este ejemplo no clona nada, no publica nada y no necesita red en ejecución.
+
+**Plantilla frente a configuración de run.** El `.pipeline.kts` es la plantilla: los pines van
+literales en el texto (nombre, versión, digest; nombre, revisión numérica y lock), porque en
+Fabric la admisión lee la referencia del texto antes de arrancar y un pin calculado en tiempo de
+ejecución no se puede admitir. El `.pipeline.yaml` es la configuración del run y aquí solo lleva
+el perfil (`quick` por defecto; `developer` y `real-ci` corren las mismas dos etapas). La
+configuración de la máquina —qué instalaciones y qué catálogo de entornos responden— nunca va en
+ningún fichero del ejemplo: son variables de entorno del proceso (`PIPELINEK_TOOLS_ROOT`,
+`PIPELINEK_ENVIRONMENTS_CATALOGUE`, y opcionalmente el catálogo instalador
+`PIPELINEK_TOOLS_CATALOGUE` con `PIPELINEK_TOOLS_OFFLINE=true` para no instalar nada en línea).
+
+**Precondiciones y preparación local.** Hace falta el runtime sellado 0.106.0 (un `pipelinek` de
+versión anterior en el `PATH` no trae estos scopes): `PIPELINEK_BIN=<ruta>/bin/pipelinek`.
+La herramienta se instala **por identidad**: un árbol `<root>/yq/4.53.3/` con `bin/yq`, su
+`tool.json` (`name`, `version`, `digest`, `binDirs`, `exports`) y su `manifest.json`; sin
+`manifest.json` vale el descriptor, con él el lector re-digiere el árbol y se niega si los bytes
+cambiaron. El digest fijado es el del árbol (`sha256` de la línea canónica
+`bin/yq|<sha256 del binario>|x|<tamaño>`): si tu build de plataforma difiere, el run se niega por
+digest con nombre y remedio; recalcula el digest de tu árbol y vuelve a fijarlo en el pipeline y
+en la definición del entorno. El entorno se publica en un catálogo JSON de la máquina
+(`{"schema":1,"environments":[{"name":"toolchain-demo","revision":"1","tools":[...],"variables":{...},"lock":"sha256:..."}]}`),
+donde `lock` es la huella canónica de la definición; el pipeline fija ese lock y un catálogo que
+publique otra definición con el mismo nombre y revisión se niega por lock. Con eso:
+
+```bash
+export PIPELINEK_BIN=/ruta/al/runtime-0.106.0/bin/pipelinek
+export PIPELINEK_TOOLS_ROOT=$PWD/tools-demo
+export PIPELINEK_ENVIRONMENTS_CATALOGUE=$PWD/environments.json
+"$PIPELINEK_BIN" run --db run.db --control-root ctl pipelines/toolchain-environment.pipeline.kts
+```
+
+Verde esperado: `tools-scope=ok output=toolchain`, `environment-scope=ok output=true` y el run
+en `SUCCESS`. Sin raíz de herramientas o sin catálogo, cada scope se niega **por su nombre**
+antes de correr ningún paso: no hay respuesta por defecto ni sustitución silenciosa.
+
+**Fabric, con honestidad.** En Fabric la referencia se admite antes de arrancar (nombre, revisión
+y lock literales; el catálogo del run lo escribe la admisión, nunca el pipeline) y las herramientas
+las responde el broker bajo el lease del run: no hace falta ninguna imagen con `yq`. **Límite
+vigente:** un servicio que lleva los entornos de un run no puede brokerar también sus herramientas
+(un servicio compone un solo tipo de sesión de proveedor), así que un run que fija herramientas
+dentro de un entorno que activa se niega antes de empezar, con ese motivo. Por eso el ejemplo
+**no se afirma ejecutado en cluster**: `NOT_RUN` en `fabric-dev` (sin carril que lo demuestre aquí).
+La forma que sí corre extremo a extremo en Fabric es partirlo en dos runs —uno solo con la etapa
+de herramienta y otro solo con la de entorno, quitando el bloque que no aplique—; en local ambos
+proveedores responden independientes y el ejemplo combinado corre entero. Si un worker no tiene
+proveedor ni catálogo (sin soporte de plataforma), la vuelta es la imagen toolchain de siempre:
+imagen base con `yq` 4.53.3 instalado y los pasos `sh` directos, sin scopes; el pipeline no cambia
+salvo quitar los dos bloques.
+
+**Air-gap.** Prepara fuera de línea el árbol completo de la release (binario, `tool.json`,
+`manifest.json`) y el catálogo JSON en disco: el proveedor local no instala nada nunca, y con el
+catálogo instalador el modo offline se niega a obtener lo que no esté presente y fijado. Nada del
+ejemplo descarga en ejecución.
+
+**Secretos.** El ejemplo no enlaza ninguna credencial y la definición tampoco: solo declara
+referencias y variables planas. Una definición puede enlazar credenciales `string`/`file` por su
+id (la admisión las acota al run); los valores nunca viajan en el pipeline, en el manifiesto ni en
+el catálogo, y el ámbito es el del run admitido, sin privilegios globales.
 
 ## Revalidación de pins upstream
 

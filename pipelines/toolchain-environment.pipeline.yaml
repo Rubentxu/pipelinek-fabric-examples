@@ -1,0 +1,15 @@
+# The manifest of toolchain-environment.pipeline.kts: what the script runs with.
+metadata:
+  version: "1"
+  labels:
+    example: toolchain-environment
+    language: yaml
+    jenkins-pattern: toolchain-environment
+spec:
+  requirements:
+    cpu: 1.0
+    memoryMb: 512
+  overridable:
+    TOOLCHAIN_PROFILE:
+      default: quick
+      description: "quick runs the tool scope and the pinned environment scope; developer and real-ci run the same two scopes"
