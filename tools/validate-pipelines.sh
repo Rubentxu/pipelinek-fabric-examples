@@ -12,6 +12,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python3 -I "$ROOT/tools/check-petclinic-source.py"
+python3 -I "$ROOT/tools/toolchain-pins.py" check
 PIPELINEK="${PIPELINEK_BIN:-pipelinek}"
 command -v "$PIPELINEK" >/dev/null 2>&1 || { echo "pipelinek is not on PATH (set PIPELINEK_BIN)" >&2; exit 2; }
 

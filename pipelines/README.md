@@ -177,40 +177,100 @@ not claimed here: it needs a worker with the toolchain and, for four of them, a 
 ## Toolchain por identidad y entorno reutilizable por referencia (`toolchain-environment`)
 
 Enseña a correr con una herramienta que la imagen base no trae **sin construir una imagen por
-combinación**: la etapa `tools` fija `yq` 4.53.3 por nombre, versión y digest y lo activa solo
-alrededor de sus pasos; la etapa `environment` activa el entorno compuesto `toolchain-demo`
-(revisión 1, lock fijado en el pipeline) cuya definición publicada trae la misma herramienta y
-dos variables planas. Cada etapa imprime la versión activada y la salida de un comando real
-sobre datos que el propio pipeline escribe, y solo termina en verde si ambos coinciden con los
-pines. Este ejemplo no clona nada, no publica nada y no necesita red en ejecución.
+combinación**, con el mismo fichero verificable en local y en el worker: la etapa `tools` fija
+`yq` 4.53.3 por nombre, versión y digest de árbol y lo activa solo alrededor de sus pasos; la
+etapa `environment` activa el entorno compuesto `toolchain-demo` (revisión 1, lock fijado en el
+pipeline) cuya definición publicada trae la misma herramienta y dos variables planas. Cada etapa
+imprime la versión activada y la salida de un comando real sobre datos que el propio pipeline
+escribe, y solo termina en verde si ambos coinciden con los pines. Este ejemplo no clona nada,
+no publica nada y no necesita red en ejecución.
 
-**Plantilla frente a configuración de run.** El `.pipeline.kts` es la plantilla: los pines van
-literales en el texto (nombre, versión, digest; nombre, revisión numérica y lock), porque en
-Fabric la admisión lee la referencia del texto antes de arrancar y un pin calculado en tiempo de
-ejecución no se puede admitir. El `.pipeline.yaml` es la configuración del run y aquí solo lleva
-el perfil (`quick` por defecto; `developer` y `real-ci` corren las mismas dos etapas). La
-configuración de la máquina —qué instalaciones y qué catálogo de entornos responden— nunca va en
-ningún fichero del ejemplo: son variables de entorno del proceso (`PIPELINEK_TOOLS_ROOT`,
-`PIPELINEK_ENVIRONMENTS_CATALOGUE`, y opcionalmente el catálogo instalador
-`PIPELINEK_TOOLS_CATALOGUE` con `PIPELINEK_TOOLS_OFFLINE=true` para no instalar nada en línea).
+**Versiones de la distribución aprobada.** El descriptor aprobado es la release de Fabric
+**0.10.0**: su `release.json` (`compatibility.runtime`) fija el contrato PipelineK **0.108.0**,
+sellado desde el commit `2e38115c631a3a7f4edb03fa6624b9b07437497b` con huella de distribución
+`819638ca4fb281df3e5eb148cc4d38492a8aa7a3202995f8c28a5fa6a8172c72`. El SDK publicado es la
+release `v0.108.0` de PipelineK: su `manifest.json` (`pipelinek-release-manifest-1`) nombra el
+tag `005f8223e2c451dd2fbfdc45e934905b8a4f76a9` y el zip `pipelinek-0.108.0.zip` con sha256
+`3c2fbcad663653f7ba1a3c2f30401e3c6aec91bce7dc32435a843d9a660a577f` (en `SHA256SUMS` con el zip
+del SDK `ae6d4a2ebf68709c8af6a7561aee98089af0ea642d0d5df7a5b2e3904a538ff4`). Son dos construcciones
+distintas que declaran la misma versión —la sellada que viaja en Fabric y la publicada— y el
+generador las lee de sus descriptores y se niega si las versiones no coinciden; ninguna de las
+dos huellas se escribe a mano en el ejemplo. La etapa `prepare` imprime
+`distribution=fabric-0.10.0 pipelinek-0.108.0` para que cada corrida nombre la distribución que
+ejecutó.
 
-**Precondiciones y preparación local.** Hace falta el runtime sellado 0.106.0 (un `pipelinek` de
-versión anterior en el `PATH` no trae estos scopes): `PIPELINEK_BIN=<ruta>/bin/pipelinek`.
-La herramienta se instala **por identidad**: un árbol `<root>/yq/4.53.3/` con `bin/yq`, su
+**Tres huellas distintas, generadas.** No son tres nombres de lo mismo:
+
+| Huella | Qué cubre | Valor de este ejemplo |
+|---|---|---|
+| Huella del archivo | Los bytes del binario `yq` 4.53.3 para `linux-x64` (13750434 bytes, ejecutable) | `fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4` |
+| Huella del árbol | Las líneas canónicas `ruta\|sha256\|x\|-\|tamaño` del árbol instalado, ordenadas por ruta | `sha256:d0fa928b36e407686192e0bc3cd686590b9244b0687ed39699650240955bee5e` |
+| Lock de entorno | El material canónico de la definición: nombre, revisión, herramientas en orden, variables por nombre y referencias de credenciales | `sha256:0c9b47183c154e91a3f8ab7adac6a8d47c05d1d0f13fc12831ab5117c6eef476` |
+
+La huella del árbol **lee la ruta relativa**: este árbol instala el binario en `bin/yq` (como
+declara `binDirs: ["bin"]` del descriptor), y los mismos bytes instalados como `yq` en la raíz
+del árbol dan otra huella. Por eso el pin no se copia entre máquinas: se genera desde el binario
+concreto y la disposición concreta. `python3 tools/toolchain-pins.py generate` lee el
+`manifest.json` de la release publicada, el `release.json` de Fabric 0.10.0, el `SHA256SUMS` y
+el binario de `yq`, escribe [`../tools/toolchain-environment.pin.json`](../tools/toolchain-environment.pin.json),
+reescribe los literales del `.pipeline.kts` y puede emitir los fixtures locales (`--emit-demo`).
+`python3 tools/toolchain-pins.py check` recalcula árbol y lock desde el fichero de pines y se
+niega si el script, el job o esta guía dejan de coincidir con lo generado; `self-test` planta un
+defecto por ley y exige verlo. Los pines van literales en el `.pipeline.kts` —en Fabric la
+admisión lee la referencia del texto antes de arrancar y un pin calculado en ejecución no se
+puede admitir—, pero literales generados, nunca copiados a mano.
+
+**Plantilla frente a configuración de run.** El `.pipeline.kts` es la plantilla. El
+`.pipeline.yaml` es la configuración del run y aquí solo lleva el perfil (`quick` por defecto;
+`developer` y `real-ci` corren las mismas dos etapas). La configuración de la máquina —qué
+instalaciones y qué catálogo de entornos responden— nunca va en ningún fichero del ejemplo: son
+variables de entorno del proceso (`PIPELINEK_TOOLS_ROOT`, `PIPELINEK_ENVIRONMENTS_CATALOGUE`, y
+opcionalmente el catálogo instalador `PIPELINEK_TOOLS_CATALOGUE` con `PIPELINEK_TOOLS_OFFLINE=true`).
+
+**Perfil sin red.** Ningún perfil descarga en ejecución: los tres corren las mismas dos etapas
+y el proveedor local no instala nada nunca —sin raíz configurada o sin el árbol presente, el
+scope se niega por su nombre antes de correr ningún paso—. El modo sin red del catálogo
+instalador (`offline: true` en el catálogo o `PIPELINEK_TOOLS_OFFLINE=true`) se niega a obtener
+lo que no esté presente y fijado, con el remedio en el nombre: prepara fuera de línea el árbol
+completo (binario, `tool.json`, `manifest.json`) y el catálogo en disco, y la ejecución no pide
+nada a la red. El tramo local sin red es el que se midió aquí; el instalador con catálogo no se
+ejercitó en este cambio.
+
+**Casos con y sin credenciales.** La definición de este ejemplo **no enlaza ninguna credencial**
+(`credentials: []`): el lock se calcula sin ellas y, en Fabric, un run cuya definición no pide
+credenciales negocia su sesión de herramientas por la capacidad pensada para ese caso. Esa
+negociación no está en el runtime sellado de Fabric 0.10.0 (commit `2e38115c`, anterior a ella),
+así que el tramo positivo en el worker espera el resellado del runtime; en local ambos
+proveedores responden independientes y el ejemplo combinado corre entero. **Con credenciales**,
+una definición puede enlazar credenciales de texto o de fichero por su id y su variable destino:
+el material del lock incluye `tipo:id:variable` por cada enlace en orden, así que cambiar un
+enlace cambia el lock y la referencia fijada se niega por lock; la admisión intersecta los
+derechos de quien pide y del run antes de conceder nada, y los valores nunca viajan en el
+pipeline, en el manifiesto ni en el catálogo —solo la referencia, y su material se adquiere al
+entrar al scope, acotado al run admitido—. Este ejemplo no ejercita el caso con credenciales: lo
+declara y explica su efecto sobre el lock, sin fingir una corrida que no hizo.
+
+**Preparación y corrida local.** Hace falta el binario publicado 0.108.0 (un `pipelinek` de
+versión anterior en el `PATH` no trae estos scopes): `PIPELINEK_BIN=<ruta>/bin/pipelinek`. La
+herramienta se instala **por identidad**: un árbol `<root>/yq/4.53.3/` con `bin/yq`, su
 `tool.json` (`name`, `version`, `digest`, `binDirs`, `exports`) y su `manifest.json`; sin
 `manifest.json` vale el descriptor, con él el lector re-digiere el árbol y se niega si los bytes
-cambiaron. El digest fijado es el del árbol (`sha256` de la línea canónica
-`bin/yq|<sha256 del binario>|x|<tamaño>`): si tu build de plataforma difiere, el run se niega por
-digest con nombre y remedio; recalcula el digest de tu árbol y vuelve a fijarlo en el pipeline y
-en la definición del entorno. El entorno se publica en un catálogo JSON de la máquina
+cambiaron. Si tu build de plataforma o tu disposición difieren, el run se niega por digest con
+nombre y remedio: regenera los pines desde tu binario con el generador y vuelve a entregar el
+mismo fichero. El entorno se publica en un catálogo JSON de la máquina
 (`{"schema":1,"environments":[{"name":"toolchain-demo","revision":"1","tools":[...],"variables":{...},"lock":"sha256:..."}]}`),
-donde `lock` es la huella canónica de la definición; el pipeline fija ese lock y un catálogo que
-publique otra definición con el mismo nombre y revisión se niega por lock. Con eso:
+donde `lock` es la huella canónica de la definición; un catálogo que publique otra definición
+con el mismo nombre y revisión se niega por lock. El generador emite ambos fixtures:
 
 ```bash
-export PIPELINEK_BIN=/ruta/al/runtime-0.106.0/bin/pipelinek
-export PIPELINEK_TOOLS_ROOT=$PWD/tools-demo
-export PIPELINEK_ENVIRONMENTS_CATALOGUE=$PWD/environments.json
+python3 tools/toolchain-pins.py generate \
+  --pipelinek-manifest <manifest.json de la release v0.108.0> \
+  --fabric-release <release.json de la release v0.10.0> \
+  --sha256sums <SHA256SUMS de la release v0.108.0> \
+  --yq-binary <ruta al binario yq 4.53.3> --emit-demo "$PWD/tools-demo"
+export PIPELINEK_BIN=<ruta>/bin/pipelinek
+export PIPELINEK_TOOLS_ROOT=$PWD/tools-demo/tools-root
+export PIPELINEK_ENVIRONMENTS_CATALOGUE=$PWD/tools-demo/environments.json
 "$PIPELINEK_BIN" run --db run.db --control-root ctl pipelines/toolchain-environment.pipeline.kts
 ```
 
@@ -218,29 +278,18 @@ Verde esperado: `tools-scope=ok output=toolchain`, `environment-scope=ok output=
 en `SUCCESS`. Sin raíz de herramientas o sin catálogo, cada scope se niega **por su nombre**
 antes de correr ningún paso: no hay respuesta por defecto ni sustitución silenciosa.
 
-**Fabric, con honestidad.** En Fabric la referencia se admite antes de arrancar (nombre, revisión
-y lock literales; el catálogo del run lo escribe la admisión, nunca el pipeline) y las herramientas
-las responde el broker bajo el lease del run: no hace falta ninguna imagen con `yq`. **Límite
-vigente:** un servicio que lleva los entornos de un run no puede brokerar también sus herramientas
-(un servicio compone un solo tipo de sesión de proveedor), así que un run que fija herramientas
-dentro de un entorno que activa se niega antes de empezar, con ese motivo. Por eso el ejemplo
-**no se afirma ejecutado en cluster**: `NOT_RUN` en `fabric-dev` (sin carril que lo demuestre aquí).
-La forma que sí corre extremo a extremo en Fabric es partirlo en dos runs —uno solo con la etapa
-de herramienta y otro solo con la de entorno, quitando el bloque que no aplique—; en local ambos
-proveedores responden independientes y el ejemplo combinado corre entero. Si un worker no tiene
-proveedor ni catálogo (sin soporte de plataforma), la vuelta es la imagen toolchain de siempre:
-imagen base con `yq` 4.53.3 instalado y los pasos `sh` directos, sin scopes; el pipeline no cambia
-salvo quitar los dos bloques.
-
-**Air-gap.** Prepara fuera de línea el árbol completo de la release (binario, `tool.json`,
-`manifest.json`) y el catálogo JSON en disco: el proveedor local no instala nada nunca, y con el
-catálogo instalador el modo offline se niega a obtener lo que no esté presente y fijado. Nada del
-ejemplo descarga en ejecución.
-
-**Secretos.** El ejemplo no enlaza ninguna credencial y la definición tampoco: solo declara
-referencias y variables planas. Una definición puede enlazar credenciales `string`/`file` por su
-id (la admisión las acota al run); los valores nunca viajan en el pipeline, en el manifiesto ni en
-el catálogo, y el ámbito es el del run admitido, sin privilegios globales.
+**Fabric y el mismo fichero.** En Fabric la referencia se admite antes de arrancar (nombre,
+revisión y lock literales, generados) y la admisión escribe el catálogo del run con la
+definición entera —herramientas incluidas, en su orden—, nunca el pipeline: el worker proyecta
+la misma definición que se admitió, así que el lock coincide en ambos extremos y no hace falta
+ninguna imagen con `yq` ni partir el ejemplo en dos runs. Lo que no se afirma es la corrida en
+el worker: **el tramo del worker no se ejecutó en este cambio** (sin destino autorizado, y el
+sello 0.10.0 es anterior a la negociación sin credenciales), así que el job lo declara `NOT_RUN`
+con ese motivo. El fichero que se entrega al escenario de aceptación es este mismo
+`.pipeline.kts`, compilado y corrido en local tal cual. Si un worker no tiene proveedor ni
+catálogo (sin soporte de plataforma), se mantiene la opción previa de compatibilidad: la imagen
+toolchain de siempre —imagen base con `yq` 4.53.3 instalado y los pasos `sh` directos, sin
+scopes—; el pipeline no cambia salvo quitar los dos bloques `withTools`/`withEnvironment`.
 
 ## Revalidación de pins upstream
 

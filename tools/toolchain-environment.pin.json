@@ -1,0 +1,63 @@
+{
+  "schema": "pipelinek-fabric-examples/toolchain-environment-pin/1",
+  "distribution": {
+    "fabric": {
+      "version": "0.10.0",
+      "tag": "v0.10.0",
+      "commit": "7048c239731429cdd8200e115cfe56beccab4421",
+      "hpiSha256": "7c317930c9bfac1730646622c424c3ac129701d96c60afe4641760b60523c7d5"
+    },
+    "pipelinekPublished": {
+      "version": "0.108.0",
+      "tag": "v0.108.0",
+      "tagCommit": "005f8223e2c451dd2fbfdc45e934905b8a4f76a9",
+      "asset": "pipelinek-0.108.0.zip",
+      "assetSha256": "3c2fbcad663653f7ba1a3c2f30401e3c6aec91bce7dc32435a843d9a660a577f",
+      "sdkZipSha256": "ae6d4a2ebf68709c8af6a7561aee98089af0ea642d0d5df7a5b2e3904a538ff4",
+      "sbomSha256": "dec9c77b9a3db4f2560ce37ff7ec402ab01c01355db66c168122463627e4b961",
+      "bomSha256": "7d3dab0104b4146b67aaaafbb51332d22d67a6e8e34e2cc5db20caf5629de4f6"
+    },
+    "pipelinekSealedInFabric": {
+      "sdkVersion": "0.108.0",
+      "upstreamCommit": "2e38115c631a3a7f4edb03fa6624b9b07437497b",
+      "distributionSha256": "819638ca4fb281df3e5eb148cc4d38492a8aa7a3202995f8c28a5fa6a8172c72"
+    }
+  },
+  "tool": {
+    "name": "yq",
+    "version": "4.53.3",
+    "platform": "linux-x64",
+    "file": {
+      "path": "bin/yq",
+      "sha256": "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4",
+      "size": 13750434,
+      "executable": true
+    },
+    "treeDigest": "sha256:d0fa928b36e407686192e0bc3cd686590b9244b0687ed39699650240955bee5e",
+    "files": [
+      {
+        "path": "bin/yq",
+        "sha256": "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4",
+        "executable": true,
+        "size": 13750434
+      }
+    ]
+  },
+  "environment": {
+    "name": "toolchain-demo",
+    "revision": "1",
+    "tools": [
+      {
+        "name": "yq",
+        "version": "4.53.3",
+        "digest": "sha256:d0fa928b36e407686192e0bc3cd686590b9244b0687ed39699650240955bee5e"
+      }
+    ],
+    "variables": {
+      "TOOLCHAIN_EXAMPLE": "toolchain-environment",
+      "TOOLCHAIN_REUSE": "pinned-environment"
+    },
+    "credentials": [],
+    "lock": "sha256:0c9b47183c154e91a3f8ab7adac6a8d47c05d1d0f13fc12831ab5117c6eef476"
+  }
+}

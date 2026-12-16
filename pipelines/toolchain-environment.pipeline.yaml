@@ -12,4 +12,4 @@ spec:
   overridable:
     TOOLCHAIN_PROFILE:
       default: quick
-      description: "quick runs the tool scope and the pinned environment scope; developer and real-ci run the same two scopes"
+      description: "quick runs the tool scope and the pinned environment scope with no download in execution; developer and real-ci run the same two scopes; offline acquisition is machine configuration (PIPELINEK_TOOLS_OFFLINE), not a profile"
