@@ -18,7 +18,7 @@ pipeline {
             } else {
                 sh(
                     "echo profile=${shellQuoted(activeProfile)}" +
-                        " distribution=fabric-0.10.0 pipelinek-0.108.0" +
+                        " distribution=fabric-candidate@a8d21d7d62ba pipelinek-0.109.0" +
                         " tool=yq version=4.53.3" +
                         " digest=sha256:d0fa928b36e407686192e0bc3cd686590b9244b0687ed39699650240955bee5e" +
                         " environment=toolchain-demo revision=1" +
@@ -39,7 +39,7 @@ pipeline {
             }
         }
 
-        // Product gap: the Fabric 0.10.0 seal predates no-credential tool negotiation, so the worker run waits for its reseal.
+        // The environment carries the same tool, so this stage needs no second tool scope.
         stage("environment") {
             withEnvironment(EnvironmentReference(name = "toolchain-demo", revision = "1", lock = Digest("sha256:0c9b47183c154e91a3f8ab7adac6a8d47c05d1d0f13fc12831ab5117c6eef476"))) {
                 sh(bash("""
