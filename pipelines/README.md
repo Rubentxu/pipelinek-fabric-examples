@@ -185,19 +185,27 @@ imprime la versión activada y la salida de un comando real sobre datos que el p
 escribe, y solo termina en verde si ambos coinciden con los pines. Este ejemplo no clona nada,
 no publica nada y no necesita red en ejecución.
 
-**Versiones de la distribución aprobada.** El descriptor aprobado es la release de Fabric
-**0.10.0**: su `release.json` (`compatibility.runtime`) fija el contrato PipelineK **0.108.0**,
-sellado desde el commit `2e38115c631a3a7f4edb03fa6624b9b07437497b` con huella de distribución
-`819638ca4fb281df3e5eb148cc4d38492a8aa7a3202995f8c28a5fa6a8172c72`. El SDK publicado es la
-release `v0.108.0` de PipelineK: su `manifest.json` (`pipelinek-release-manifest-1`) nombra el
-tag `005f8223e2c451dd2fbfdc45e934905b8a4f76a9` y el zip `pipelinek-0.108.0.zip` con sha256
-`3c2fbcad663653f7ba1a3c2f30401e3c6aec91bce7dc32435a843d9a660a577f` (en `SHA256SUMS` con el zip
-del SDK `ae6d4a2ebf68709c8af6a7561aee98089af0ea642d0d5df7a5b2e3904a538ff4`). Son dos construcciones
-distintas que declaran la misma versión —la sellada que viaja en Fabric y la publicada— y el
-generador las lee de sus descriptores y se niega si las versiones no coinciden; ninguna de las
-dos huellas se escribe a mano en el ejemplo. La etapa `prepare` imprime
-`distribution=fabric-0.10.0 pipelinek-0.108.0` para que cada corrida nombre la distribución que
-ejecutó.
+**Versiones de la distribución.** El runtime publicado es la release estable **v0.109.0** de
+PipelineK: su `manifest.json` (`pipelinek-release-manifest-1`, el mismo de la candidata
+`v0.109.0-rc1` que la estable promueve) nombra el commit de tag
+`76b6de7183ef4246b3d16b77ab6d4b31f110b688` y el zip `pipelinek-0.109.0.zip` con sha256
+`072f2a1aef34e4ffb8e12817d763048ef134ba0cc98ccebe7ff04aa2ff4a6d90` (en `SHA256SUMS` con el zip
+del SDK `a6674740c86e9f2c60ca57dfa3f6955a80e7088928ade52441021faea3e44dc0`). La plataforma que
+Fabric declara hoy es su árbol en la revisión `a8d21d7d62ba8f0e32f1022087855f727bfd6820`
+(etiqueta `fabric-candidate@a8d21d7d62ba`): su lock de procedencia
+(`tools/pipelinek-provenance.lock`) sella ese mismo runtime 0.109.0 desde el mismo commit
+`76b6de7183ef4246b3d16b77ab6d4b31f110b688`, con huella de distribución sellada
+`5a89da05d72411b7c89519506020ddd5d14a53e5e56de53ab9fe9fa0149772f0` —la del manifiesto del sello
+instalado, recreado desde los bytes publicados—. Ninguna release publicada de Fabric sella aún
+0.109.0 (la `v0.10.0` sella 0.108.0), así que esa mitad queda registrada como **candidata**
+declarada en el árbol, no como release, hasta que Fabric la distribuya; cuando exista su
+`release.json` publicado, el generador acepta también esa vía (`--fabric-release`) y la etiqueta
+pasa a ser `fabric-<versión>`. Son dos construcciones distintas que declaran la misma versión
+—la sellada que viaja en Fabric y la publicada— y el generador las lee de sus descriptores y se
+niega si la versión o el commit no coinciden; ninguna de las dos huellas se escribe a mano en el
+ejemplo. La etapa `prepare` imprime
+`distribution=fabric-candidate@a8d21d7d62ba pipelinek-0.109.0` para que cada corrida nombre la
+distribución que ejecutó.
 
 **Tres huellas distintas, generadas.** No son tres nombres de lo mismo:
 
@@ -211,7 +219,8 @@ La huella del árbol **lee la ruta relativa**: este árbol instala el binario en
 declara `binDirs: ["bin"]` del descriptor), y los mismos bytes instalados como `yq` en la raíz
 del árbol dan otra huella. Por eso el pin no se copia entre máquinas: se genera desde el binario
 concreto y la disposición concreta. `python3 tools/toolchain-pins.py generate` lee el
-`manifest.json` de la release publicada, el `release.json` de Fabric 0.10.0, el `SHA256SUMS` y
+`manifest.json` de la release publicada, el lock de procedencia de Fabric en la revisión
+declarada (o su `release.json` publicado, si existe), el `SHA256SUMS` y
 el binario de `yq`, escribe [`../tools/toolchain-environment.pin.json`](../tools/toolchain-environment.pin.json),
 reescribe los literales del `.pipeline.kts` y puede emitir los fixtures locales (`--emit-demo`).
 `python3 tools/toolchain-pins.py check` recalcula árbol y lock desde el fichero de pines y se
@@ -238,10 +247,14 @@ ejercitó en este cambio.
 
 **Casos con y sin credenciales.** La definición de este ejemplo **no enlaza ninguna credencial**
 (`credentials: []`): el lock se calcula sin ellas y, en Fabric, un run cuya definición no pide
-credenciales negocia su sesión de herramientas por la capacidad pensada para ese caso. Esa
-negociación no está en el runtime sellado de Fabric 0.10.0 (commit `2e38115c`, anterior a ella),
-así que el tramo positivo en el worker espera el resellado del runtime; en local ambos
-proveedores responden independientes y el ejemplo combinado corre entero. **Con credenciales**,
+credenciales negocia su sesión de herramientas por la capacidad pensada para ese caso
+(`tools.provider.withoutcredentials.v1`), que el runtime publicado 0.109.0 ya declara y que el
+sello candidato de Fabric sobre ese mismo commit ya trae —la integración del worker lo prueba en
+verde con una herramienta simulada y el asker de credenciales vacío—. Lo que falta para el tramo
+positivo en el worker no es la capacidad sino el despliegue: que ese candidato se distribuya y
+corra sobre un nodo listo con el árbol real de `yq` en su catálogo, y eso no se ha ejecutado; en
+local ambos proveedores responden independientes y el ejemplo combinado corre entero contra los
+bytes publicados. **Con credenciales**,
 una definición puede enlazar credenciales de texto o de fichero por su id y su variable destino:
 el material del lock incluye `tipo:id:variable` por cada enlace en orden, así que cambiar un
 enlace cambia el lock y la referencia fijada se niega por lock; la admisión intersecta los
@@ -250,7 +263,7 @@ pipeline, en el manifiesto ni en el catálogo —solo la referencia, y su materi
 entrar al scope, acotado al run admitido—. Este ejemplo no ejercita el caso con credenciales: lo
 declara y explica su efecto sobre el lock, sin fingir una corrida que no hizo.
 
-**Preparación y corrida local.** Hace falta el binario publicado 0.108.0 (un `pipelinek` de
+**Preparación y corrida local.** Hace falta el binario publicado 0.109.0 (un `pipelinek` de
 versión anterior en el `PATH` no trae estos scopes): `PIPELINEK_BIN=<ruta>/bin/pipelinek`. La
 herramienta se instala **por identidad**: un árbol `<root>/yq/4.53.3/` con `bin/yq`, su
 `tool.json` (`name`, `version`, `digest`, `binDirs`, `exports`) y su `manifest.json`; sin
@@ -264,9 +277,10 @@ con el mismo nombre y revisión se niega por lock. El generador emite ambos fixt
 
 ```bash
 python3 tools/toolchain-pins.py generate \
-  --pipelinek-manifest <manifest.json de la release v0.108.0> \
-  --fabric-release <release.json de la release v0.10.0> \
-  --sha256sums <SHA256SUMS de la release v0.108.0> \
+  --pipelinek-manifest <manifest.json de la release v0.109.0> \
+  --fabric-provenance-lock <tools/pipelinek-provenance.lock de Fabric en la revision declarada> \
+  --fabric-revision <commit completo de ese arbol de Fabric> \
+  --sha256sums <SHA256SUMS de la release v0.109.0> \
   --yq-binary <ruta al binario yq 4.53.3> --emit-demo "$PWD/tools-demo"
 export PIPELINEK_BIN=<ruta>/bin/pipelinek
 export PIPELINEK_TOOLS_ROOT=$PWD/tools-demo/tools-root
@@ -283,9 +297,12 @@ revisión y lock literales, generados) y la admisión escribe el catálogo del r
 definición entera —herramientas incluidas, en su orden—, nunca el pipeline: el worker proyecta
 la misma definición que se admitió, así que el lock coincide en ambos extremos y no hace falta
 ninguna imagen con `yq` ni partir el ejemplo en dos runs. Lo que no se afirma es la corrida en
-el worker: **el tramo del worker no se ejecutó en este cambio** (sin destino autorizado, y el
-sello 0.10.0 es anterior a la negociación sin credenciales), así que el job lo declara `NOT_RUN`
-con ese motivo. El fichero que se entrega al escenario de aceptación es este mismo
+el worker: **el tramo del worker no se ejecutó en este cambio** (ninguna release distribuida sella
+aún el 0.109.0, la imagen de `fabric-dev` es anterior a ese sello y su despliegue está atascado
+sobre un nodo no listo, y ningún escenario e2e corre este script en workers del clúster —la ley de
+integración del worker prueba la ruta con una herramienta simulada, no con el `yq` real—), así que
+el job lo declara `NOT_RUN` con ese motivo y la condición exacta que lo desbloquea. El fichero que
+se entrega al escenario de aceptación es este mismo
 `.pipeline.kts`, compilado y corrido en local tal cual. Si un worker no tiene proveedor ni
 catálogo (sin soporte de plataforma), se mantiene la opción previa de compatibilidad: la imagen
 toolchain de siempre —imagen base con `yq` 4.53.3 instalado y los pasos `sh` directos, sin
