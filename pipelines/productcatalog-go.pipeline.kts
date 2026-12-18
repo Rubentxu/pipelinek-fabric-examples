@@ -63,6 +63,13 @@ pipeline {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
             val envFile = exportLines() + "\n" + """
+                # A relative work directory is anchored at the workspace root, where env.sh is
+                # sourced: anchored only there, the stages that cd into the project still find
+                # the files prepare wrote instead of looking under the checkout.
+                case "${'$'}GO_WORK_DIR" in
+                  ''|/*) ;;
+                  *) GO_WORK_DIR="${'$'}PWD/${'$'}GO_WORK_DIR}"; export GO_WORK_DIR ;;
+                esac
                 # The build keeps its caches in the work directory: the root of the image is
                 # read-only, and a go that downloaded its modules under the home of the user would
                 # fail there. GOTOOLCHAIN=local is part of the same promise: the compiler is the
