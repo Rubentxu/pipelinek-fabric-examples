@@ -1,11 +1,11 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "30858e3db33b30b766675990f997f45f9e5af6ac",
+  "examplesCommit": "3392ed16843269f4edf3603ec88073bc56d7dd54",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
       "role": "lab-canonical",
-      "sha256": "5c16f5ad8a233a70d31d445b9e4888593eecb1cf2fc60cabaa75f7621bb4d83b"
+      "sha256": "6c3c3ce02fce2619debd77a3c83122294ba4219d2e2701a122f7dfcfb539ffeb"
     },
     {
       "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
@@ -28,7 +28,7 @@
       "path": "examples/ci-cd/petclinic/petclinic.pipeline.kts",
       "kind": "divergente",
       "reason": "template env binding LAB_DIR and APP_* declared in its README; stages and Maven commands follow the lab canonical",
-      "sha256": "aba986d50b99f051233b8029366a79f44804c416e707ea3b48678499a8db9a0f"
+      "sha256": "eb5b47bc84c80ac7f2ec6cdb36892dfc841704a094dd084a2343e42477db72a3"
     }
   ]
 }
