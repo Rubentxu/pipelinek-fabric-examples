@@ -174,6 +174,86 @@ credential; `input` carries no value and no diff; no signing or attestation step
 the first refusal to prove the plan builds). Running them end to end inside the custom Jenkins is
 not claimed here: it needs a worker with the toolchain and, for four of them, a registry or a cluster.
 
+## The parameters a canonical declares (PKH-793)
+
+The four canonical pipelines declare the parameters they accept in the DSL itself:
+
+```kotlin
+parameters {
+    choice("PETCLINIC_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
+    string("PETCLINIC_COVERAGE_MIN", required = false) { range(0, 100) }
+    boolean("PETCLINIC_PUBLISH", required = false)
+    // ... one declaration per parameter the manifest carries as overridable
+}
+```
+
+The declaration is the CONTRACT: the name, the type and, for the profile, the closed set of
+texts it accepts. The manifest beside the script keeps what the DEPLOYMENT is: the fixed
+environment (`spec.env`) and the default of every declared parameter (`spec.overridable`).
+The two do not declare the same thing twice: the manifest carries values, the script carries
+the contract. `tools/check-declared-parameters.py` is the law that says so, and
+`tools/catalog.py check` is the law of the manifest.
+
+### How a run is invoked with parameters
+
+```bash
+pipelinek run --db run.db --control-root ctl \
+  --param PETCLINIC_PROFILE=developer \
+  --param PETCLINIC_COVERAGE_MIN=60 \
+  --param PETCLINIC_PUBLISH=false \
+  pipelines/petclinic-maven.pipeline.kts
+```
+
+`--param <name>=<value>` may be repeated, one per parameter. A value the declaration does not
+accept is refused BY NAME before the run starts (the value of the parameter
+PETCLINIC_PROFILE does not fit the type choice), and so is a name the pipeline does not
+declare. `pipelinek validate --describe-parameters <script>` prints the contract as a JSON
+Schema, and the defaults of the deployment are the ones the manifest carries.
+
+The floor of the coverage declares the range it accepts (`range(0, 100)`), so a value outside
+it is refused at the admission with `the-parameter-value-breaks-a-constraint`. That refusal
+belongs to the channel that DELIVERS the value: the value that arrives through the environment
+is not compared with the declaration, which is why the first stage validates the profile, the
+floor and the publication switch again in the shell.
+
+### The invocation the examples always had still works
+
+The value the deployment carries keeps arriving as the environment it always arrived as, and a
+parameter the run delivers wins over it:
+
+| Where the value comes from | What the body of the script reads |
+|---|---|
+| `--param NAME=value` (the run delivers it) | the delivered value |
+| the environment of the run (the manifest defaults, the fleet template) | that value |
+| neither | the parameter is absent, the body reads nothing, and the run ends red in `prepare` |
+
+So the invocation these examples have always documented keeps working, with the same values and
+the same verdict:
+
+```bash
+export PETCLINIC_PROFILE=quick PETCLINIC_WORK_DIR=$PWD/petclinic-work PETCLINIC_PUBLISH=false \
+       PETCLINIC_REGISTRY_INSECURE=false PETCLINIC_IMAGE_REPOSITORY=petclinic PETCLINIC_COVERAGE_MIN=60 \
+       PETCLINIC_SOURCE_URL=https://github.com/spring-projects/spring-petclinic.git \
+       PETCLINIC_SOURCE_COMMIT=500158f732419217507c7656904b8e6aa1bcc0d6 PETCLINIC_APP_PORT=8080 \
+       PETCLINIC_STAGING_SERVICE=petclinic-staging
+pipelinek run --db run.db --control-root ctl pipelines/petclinic-maven.pipeline.kts
+```
+
+The body reads the value it was given: the typed read of the declared parameter (`paramValue`)
+when the run carries one, and the environment of the deployment when it carries none. The
+stages inherit the effective value of every declared parameter, so the `sh` of a stage sees the
+same value the body saw.
+
+### The engine these scripts need
+
+A declared parameter is read with the typed read of the plan, and an optional parameter is
+declared with `required = false`: both live in the engine of `main` (pipeline-kotlin), not in
+the released 0.109.0 runtime, which does not compile these scripts. The gate and the smokes of
+this repository therefore run with an engine built from `main`:
+
+```bash
+PIPELINEK_BIN=<engine>/bin/pipelinek tools/validate-pipelines.sh
+```
 ## Toolchain por identidad y entorno reutilizable por referencia (`toolchain-environment`)
 
 Enseña a correr con una herramienta que la imagen base no trae **sin construir una imagen por

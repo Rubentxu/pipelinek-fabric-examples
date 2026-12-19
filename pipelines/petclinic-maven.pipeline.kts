@@ -3,6 +3,21 @@
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
+    // The parameters the pipeline declares it accepts: the name, the type and the closed set.
+    parameters {
+        choice("PETCLINIC_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
+        string("PETCLINIC_COVERAGE_MIN", required = false) { range(0, 100) }
+        string("PETCLINIC_WORK_DIR", required = false)
+        boolean("PETCLINIC_PUBLISH", required = false)
+        boolean("PETCLINIC_REGISTRY_INSECURE", required = false)
+        string("PETCLINIC_PUSH_REGISTRY", required = false)
+        string("PETCLINIC_PULL_REGISTRY", required = false)
+        string("PETCLINIC_IMAGE_REPOSITORY", required = false)
+        string("PETCLINIC_IMAGE_TAG", required = false)
+        string("PETCLINIC_BASE_IMAGE", required = false)
+        string("PETCLINIC_STAGING_NAMESPACE", required = false)
+    }
+
     // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "PETCLINIC_PROFILE",
@@ -35,9 +50,19 @@ pipeline {
     // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
-    val activeProfile: String = System.getenv("PETCLINIC_PROFILE") ?: ""
-    val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("PETCLINIC_PUBLISH") == "true"
-    val workDir: String = System.getenv("PETCLINIC_WORK_DIR") ?: ""
+    // The value of a declared parameter: the one the run carries, or the one the deployment left.
+    fun parameterText(value: ParameterValue, fallback: String?): String? = when (value) {
+        is ParameterValue.Text -> value.value
+        is ParameterValue.Choice -> value.value
+        is ParameterValue.Flag -> value.value.toString()
+        ParameterValue.Absent -> fallback
+        ParameterValue.Inactive -> null
+    }
+
+    val activeProfile: String = parameterText(paramValue("PETCLINIC_PROFILE"), env("PETCLINIC_PROFILE")) ?: ""
+    val publicationEnabled: Boolean = activeProfile == "real-ci" &&
+        parameterText(paramValue("PETCLINIC_PUBLISH"), env("PETCLINIC_PUBLISH")) == "true"
+    val workDir: String = parameterText(paramValue("PETCLINIC_WORK_DIR"), env("PETCLINIC_WORK_DIR")) ?: ""
 
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
@@ -57,7 +82,7 @@ pipeline {
 
     // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
-        "export $name=${shellQuoted(System.getenv(name) ?: "")}"
+        "export $name=${shellQuoted(env(name) ?: "")}"
     }
 
     stages {
