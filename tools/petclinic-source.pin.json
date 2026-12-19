@@ -5,7 +5,7 @@
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
       "role": "lab-canonical",
-      "sha256": "9ee69960e2943c0e9d5fbbe971142e61a00fdcedec0224cb663c6928504bf3eb"
+      "sha256": "e34fcd7c9669e633c44740e92f5de00de5396f724d507e1b1ccaf192b00dd28b"
     },
     {
       "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
