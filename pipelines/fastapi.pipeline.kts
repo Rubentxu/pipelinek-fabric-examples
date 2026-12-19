@@ -117,7 +117,7 @@ pipeline {
                 # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}FASTAPI_WORK_DIR" in
                   ''|/*) ;;
-                  *) FASTAPI_WORK_DIR="${'$'}PWD/${'$'}FASTAPI_WORK_DIR}"; export FASTAPI_WORK_DIR ;;
+                  *) FASTAPI_WORK_DIR="${'$'}PWD/${'$'}FASTAPI_WORK_DIR"; export FASTAPI_WORK_DIR ;;
                 esac
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and a uv that downloaded its Python under the home of the user would fail there.

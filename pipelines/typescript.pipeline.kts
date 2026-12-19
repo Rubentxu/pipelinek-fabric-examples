@@ -94,7 +94,7 @@ pipeline {
                 # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}TS_WORK_DIR" in
                   ''|/*) ;;
-                  *) TS_WORK_DIR="${'$'}PWD/${'$'}TS_WORK_DIR}"; export TS_WORK_DIR ;;
+                  *) TS_WORK_DIR="${'$'}PWD/${'$'}TS_WORK_DIR"; export TS_WORK_DIR ;;
                 esac
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and an npm that wrote its cache under the home of the user would fail there.

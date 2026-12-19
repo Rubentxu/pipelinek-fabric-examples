@@ -93,7 +93,7 @@ pipeline {
                 # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}GO_WORK_DIR" in
                   ''|/*) ;;
-                  *) GO_WORK_DIR="${'$'}PWD/${'$'}GO_WORK_DIR}"; export GO_WORK_DIR ;;
+                  *) GO_WORK_DIR="${'$'}PWD/${'$'}GO_WORK_DIR"; export GO_WORK_DIR ;;
                 esac
                 # The build keeps its caches in the work directory: the root of the image is
                 # read-only, and a go that downloaded its modules under the home of the user would
