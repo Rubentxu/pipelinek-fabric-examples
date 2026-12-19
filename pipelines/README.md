@@ -270,22 +270,20 @@ PipelineK: su `manifest.json` (`pipelinek-release-manifest-1`, el mismo de la ca
 `v0.109.0-rc1` que la estable promueve) nombra el commit de tag
 `76b6de7183ef4246b3d16b77ab6d4b31f110b688` y el zip `pipelinek-0.109.0.zip` con sha256
 `072f2a1aef34e4ffb8e12817d763048ef134ba0cc98ccebe7ff04aa2ff4a6d90` (en `SHA256SUMS` con el zip
-del SDK `a6674740c86e9f2c60ca57dfa3f6955a80e7088928ade52441021faea3e44dc0`). La plataforma que
-Fabric declara hoy es su árbol en la revisión `a8d21d7d62ba8f0e32f1022087855f727bfd6820`
-(etiqueta `fabric-candidate@a8d21d7d62ba`): su lock de procedencia
-(`tools/pipelinek-provenance.lock`) sella ese mismo runtime 0.109.0 desde el mismo commit
-`76b6de7183ef4246b3d16b77ab6d4b31f110b688`, con huella de distribución sellada
-`5a89da05d72411b7c89519506020ddd5d14a53e5e56de53ab9fe9fa0149772f0` —la del manifiesto del sello
-instalado, recreado desde los bytes publicados—. Ninguna release publicada de Fabric sella aún
-0.109.0 (la `v0.10.0` sella 0.108.0), así que esa mitad queda registrada como **candidata**
-declarada en el árbol, no como release, hasta que Fabric la distribuya; cuando exista su
-`release.json` publicado, el generador acepta también esa vía (`--fabric-release`) y la etiqueta
-pasa a ser `fabric-<versión>`. Son dos construcciones distintas que declaran la misma versión
-—la sellada que viaja en Fabric y la publicada— y el generador las lee de sus descriptores y se
-niega si la versión o el commit no coinciden; ninguna de las dos huellas se escribe a mano en el
-ejemplo. La etapa `prepare` imprime
-`distribution=fabric-candidate@a8d21d7d62ba pipelinek-0.109.0` para que cada corrida nombre la
-distribución que ejecutó.
+del SDK `a6674740c86e9f2c60ca57dfa3f6955a80e7088928ade52441021faea3e44dc0`). El lock de
+procedencia de Fabric (`tools/pipelinek-provenance.lock`) fija hoy un freeze local del commit
+`09688f0932359c4c0ce18671ad2a331fd62fc5eb` (`v0.109.0-112-g09688f093`, misma serie 0.109.0), con
+huella de distribución sellada
+`128ea5f83d28cd65e4c87e3272909337e9c1b65c00081e243c91bef8047ff1a7` (66 jars, 107663530 bytes),
+porque la release publicada no compila los canónicos que declaran `parameters{}`; la receta de
+sellado está en la entrada del lock. La candidata que fija este ejemplo,
+`fabric-candidate@a8d21d7d62ba`, declaraba el sello publicado anterior (`76b6de718`, huella
+`5a89da05…`). Ninguna release publicada de Fabric sella aún 0.109.0 (la `v0.10.0` sella 0.108.0),
+así que esa mitad queda registrada como **candidata** declarada en el árbol, no como release,
+hasta que Fabric la distribuya; cuando exista su `release.json` publicado, el generador acepta
+también esa vía (`--fabric-release`) y la etiqueta pasa a ser `fabric-<versión>`. La etapa
+`prepare` imprime `distribution=fabric-candidate@a8d21d7d62ba pipelinek-0.109.0` para que cada
+corrida nombre la distribución que ejecutó.
 
 **Tres huellas distintas, generadas.** No son tres nombres de lo mismo:
 
