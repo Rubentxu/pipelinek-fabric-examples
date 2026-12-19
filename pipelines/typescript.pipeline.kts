@@ -3,6 +3,21 @@
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
+    // The parameters the pipeline declares it accepts: the name, the type and the closed set.
+    parameters {
+        choice("TS_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
+        string("TS_COVERAGE_MIN", required = false)
+        string("TS_WORK_DIR", required = false)
+        boolean("TS_PUBLISH", required = false)
+        boolean("TS_REGISTRY_INSECURE", required = false)
+        string("TS_PUSH_REGISTRY", required = false)
+        string("TS_PULL_REGISTRY", required = false)
+        string("TS_IMAGE_REPOSITORY", required = false)
+        string("TS_IMAGE_TAG", required = false)
+        string("TS_BASE_IMAGE", required = false)
+        string("TS_STAGING_NAMESPACE", required = false)
+    }
+
     // The variables the shell stages read. They are written to `env.sh` by the first stage.
     val exportedVariables = listOf(
         "TS_PROFILE",
@@ -35,9 +50,18 @@ pipeline {
     // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
-    val activeProfile: String = System.getenv("TS_PROFILE") ?: ""
-    val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("TS_PUBLISH") == "true"
-    val workDir: String = System.getenv("TS_WORK_DIR") ?: ""
+    // The value of the declared parameter [name]: the one the run carries, or the one the deployment left.
+    fun parameterText(name: String): String? = when (val value = paramValue(name)) {
+        is ParameterValue.Text -> value.value
+        is ParameterValue.Choice -> value.value
+        is ParameterValue.Flag -> value.value.toString()
+        ParameterValue.Absent -> env(name)
+        ParameterValue.Inactive -> null
+    }
+
+    val activeProfile: String = parameterText("TS_PROFILE") ?: ""
+    val publicationEnabled: Boolean = activeProfile == "real-ci" && parameterText("TS_PUBLISH") == "true"
+    val workDir: String = parameterText("TS_WORK_DIR") ?: ""
 
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
@@ -57,7 +81,7 @@ pipeline {
 
     // The `export` lines the first stage writes: the values of the run, as the shell reads them.
     fun exportLines(): String = exportedVariables.joinToString("\n") { name ->
-        "export $name=${shellQuoted(System.getenv(name) ?: "")}"
+        "export $name=${shellQuoted(env(name) ?: "")}"
     }
 
     stages {

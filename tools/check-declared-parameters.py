@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""La declaracion de parametros de los pipelines canonicos, comprobada.
+
+Los cuatro pipelines canonicos declaran en el DSL los parametros que aceptan: el
+nombre, el tipo y, para el perfil, el conjunto cerrado. El manifiesto hermano
+conserva los defaults del despliegue y el entorno fijo; la declaracion es el
+contrato, y el manifiesto no es una segunda declaracion.
+
+Lo que este comprobador exige, y por que:
+
+  * cada canonico tiene un bloque `parameters { }`;
+  * los nombres declarados son los que el manifiesto lleva como overridable
+    (una sola fuente de verdad: el default del despliegue y la declaracion
+    nombran los mismos parametros);
+  * el perfil se declara como `choice` y su conjunto cerrado es el de los
+    perfiles que el pipeline corre;
+  * los interruptores de publicacion se declaran como `boolean`;
+  * ninguna declaracion lleva default (el default es del despliegue);
+  * ninguna declaracion es obligatoria (el valor del despliegue llega por el
+    entorno, y una obligatoria rechazaria la invocacion antigua);
+  * cada parametro declarado llega al guion: lo lee el cuerpo con
+    `paramValue`, o lo escribe el primer stage en `env.sh`.
+
+    catalog.py check              las leyes del catalogo de jobs/
+    catalog.py self-test          la prueba de esas leyes
+    check-declared-parameters.py  este comprobador
+    check-declared-parameters.py self-test   la prueba de sus leyes
+
+Codigos de salida: 0 si todo lo comprobado esta OK, 1 si algo falla (la linea
+FAIL nombra el pipeline y la causa), 2 en errores de uso.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+# Los pipelines que declaran sus parametros, y el prefijo de sus nombres.
+CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript")
+
+# Un parametro cuyo valor es un secreto de andamiaje no se declara: la
+# propuesta lo manda a la credencial del store, nunca a un parametro del job
+# (fuera de alcance: PKH-793 no decide tipos con secreto).
+NOT_DECLARED = {
+    "fastapi": ("FASTAPI_SECRET_KEY", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+}
+
+# Los parametros que son un interruptor de publicacion: su valor es un si o un no.
+SWITCH = re.compile(r"_(PUBLISH|REGISTRY_INSECURE)$")
+
+DECLARATION = re.compile(
+    r'^\s*(?P<kind>string|boolean|choice)\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"(?P<rest>.*)$'
+)
+CHOICES = re.compile(r'listOf\((?P<values>[^)]*)\)')
+PROFILE_OF_PIPELINE = re.compile(r'^\s*"(?P<profile>[a-z][a-z0-9-]*)"\s+to\s+setOf\(', re.MULTILINE)
+EXPORTED = re.compile(r'^\s*"(?P<name>[A-Z][A-Z0-9_]*)",?\s*$')
+PARAMETER_READ = re.compile(r'paramValue\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"\s*\)')
+
+
+def manifest_overridables(text: str) -> list[str]:
+    """Los nombres que el manifiesto declara como overridable, en el orden del fichero."""
+    names: list[str] = []
+    in_overridable = False
+    for line in text.splitlines():
+        if re.match(r"^  overridable:\s*$", line):
+            in_overridable = True
+            continue
+        if in_overridable and re.match(r"^  \S", line):
+            in_overridable = False
+        if not in_overridable:
+            continue
+        name = re.match(r"^    ([A-Z][A-Z0-9_]*):\s*$", line)
+        if name:
+            names.append(name.group(1))
+    return names
+
+
+def parameters_block(script: str) -> list[str] | None:
+    """Las lineas del bloque `parameters { }`, o None si el pipeline no lo tiene."""
+    lines = script.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if re.match(r"^\s*parameters\s*\{\s*$", line):
+            start = index
+            break
+    if start is None:
+        return None
+    block: list[str] = []
+    for line in lines[start + 1:]:
+        if re.match(r"^\s*\}\s*$", line):
+            return block
+        block.append(line)
+    return None
+
+
+def declared(block: list[str]) -> list[tuple[str, str, str | None, bool, bool]]:
+    """Cada declaracion del bloque: (nombre, tipo, conjunto cerrado, obligatorio, declara default)."""
+    found: list[tuple[str, str, str | None, bool, bool]] = []
+    for line in block:
+        match = DECLARATION.match(line)
+        if not match:
+            continue
+        rest = match.group("rest")
+        choices = None
+        listed = CHOICES.search(rest)
+        if listed:
+            choices = ",".join(re.findall(r'"([^"]*)"', listed.group("values")))
+        required = not re.search(r"required\s*=\s*false", rest)
+        declares_default = re.search(r"default(Value)?\s*=", rest) is not None
+        found.append((match.group("name"), match.group("kind"), choices, required, declares_default))
+    return found
+
+
+def profiles_of(script: str) -> list[str]:
+    """Los perfiles que el pipeline declara que corre."""
+    return [m.group("profile") for m in PROFILE_OF_PIPELINE.finditer(script)]
+
+
+def exported_names(script: str) -> list[str]:
+    """Los nombres que el primer stage escribe en `env.sh`."""
+    names: list[str] = []
+    inside = False
+    for line in script.splitlines():
+        if re.match(r"^\s*val exportedVariables\s*=", line):
+            inside = True
+            continue
+        if inside:
+            if re.match(r"^\s*\)", line):
+                break
+            match = EXPORTED.match(line)
+            if match:
+                names.append(match.group("name"))
+    return names
+
+
+def check(root: Path) -> list[str]:
+    """Cada manera en que la declaracion no es la que debe, como frases. Vacio significa que las leyes se cumplen."""
+    problems: list[str] = []
+    for key in CANONICAL:
+        script_path = root / "pipelines" / f"{key}.pipeline.kts"
+        manifest_path = root / "pipelines" / f"{key}.pipeline.yaml"
+        if not script_path.is_file():
+            problems.append(f"{key}: the pipeline is not a file")
+            continue
+        if not manifest_path.is_file():
+            problems.append(f"{key}: the manifest is not a file")
+            continue
+        script = script_path.read_text(encoding="utf-8")
+        manifest = manifest_path.read_text(encoding="utf-8")
+
+        block = parameters_block(script)
+        if block is None:
+            problems.append(f"{key}: the pipeline declares no parameters")
+            continue
+
+        declarations = declared(block)
+        if not declarations:
+            problems.append(f"{key}: the parameters block declares nothing")
+            continue
+
+        names = [name for name, _, _, _, _ in declarations]
+        duplicates = {name for name in names if names.count(name) > 1}
+        for name in sorted(duplicates):
+            problems.append(f"{key}: the parameter '{name}' is declared more than once")
+
+        expected = [
+            name
+            for name in manifest_overridables(manifest)
+            if name not in NOT_DECLARED.get(key, ())
+        ]
+        for name in expected:
+            if name not in names:
+                problems.append(f"{key}: the parameter '{name}' is not declared")
+        for name in names:
+            if name not in expected:
+                problems.append(f"{key}: the parameter '{name}' is declared and the manifest does not carry it")
+
+        profiles = profiles_of(script)
+        for name, kind, choices, required, declares_default in declarations:
+            if required:
+                problems.append(f"{key}: the parameter '{name}' is required and the deployment's value would be refused")
+            if declares_default:
+                problems.append(f"{key}: the parameter '{name}' declares a default and the manifest owns the deployment's default")
+            if name.endswith("_PROFILE"):
+                if kind != "choice":
+                    problems.append(f"{key}: the parameter '{name}' is not a choice")
+                elif choices != ",".join(profiles):
+                    problems.append(f"{key}: the parameter '{name}' accepts {choices!r} and the pipeline runs {profiles!r}")
+            elif SWITCH.search(name):
+                if kind != "boolean":
+                    problems.append(f"{key}: the parameter '{name}' is a publication switch and is not a boolean")
+            elif kind != "string":
+                problems.append(f"{key}: the parameter '{name}' is not a string")
+
+        reads = {m.group("name") for m in PARAMETER_READ.finditer(script)}
+        exported = exported_names(script)
+        for name, _, _, _, _ in declarations:
+            if name not in reads and name not in exported:
+                problems.append(f"{key}: the parameter '{name}' reaches neither the body nor the shell")
+
+    return problems
+
+
+def self_test() -> int:
+    """Planta un defecto por cada ley y exige que el comprobador lo vea."""
+    source = Path(__file__).resolve().parent.parent
+    failures = 0
+
+    def expect_red(name: str, mutate, needle: str) -> None:
+        nonlocal failures
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "tree"
+            shutil.copytree(source, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            mutate(copy)
+            said = check(copy)
+            if not any(needle in line for line in said):
+                print(f"FAIL the law of {name} did not see its defect (said: {said[:2]})")
+                failures += 1
+
+    def edit(path: str, old: str, new: str):
+        def apply(root: Path) -> None:
+            file = root / path
+            text = file.read_text(encoding="utf-8")
+            assert old in text, f"the mutant has nothing to change in {path}"
+            file.write_text(text.replace(old, new, 1), encoding="utf-8")
+        return apply
+
+    if check(source):
+        print(f"FAIL the declarations as they stand do not hold: {check(source)[:3]}")
+        failures += 1
+    expect_red("a declared parameter", edit("pipelines/petclinic-maven.pipeline.kts", '        string("PETCLINIC_WORK_DIR", required = false)\n', ""), "is not declared")
+    expect_red("a type of the declaration", edit("pipelines/petclinic-maven.pipeline.kts", 'boolean("PETCLINIC_PUBLISH", required = false)', 'string("PETCLINIC_PUBLISH", required = false)'), "is not a boolean")
+    expect_red("the closed set of the profile", edit("pipelines/petclinic-maven.pipeline.kts", 'listOf("quick", "developer", "real-ci")', 'listOf("quick", "developer")'), "accepts")
+    expect_red("a default of the declaration", edit("pipelines/petclinic-maven.pipeline.kts", 'string("PETCLINIC_WORK_DIR", required = false)', 'string("PETCLINIC_WORK_DIR", required = false, defaultValue = "petclinic-work")'), "default")
+    expect_red("an obligatory parameter", edit("pipelines/petclinic-maven.pipeline.kts", 'string("PETCLINIC_WORK_DIR", required = false)', 'string("PETCLINIC_WORK_DIR", required = true)'), "is required")
+    expect_red("a parameter that reaches nobody", edit("pipelines/petclinic-maven.pipeline.kts", '        "PETCLINIC_IMAGE_TAG",\n', ""), "reaches neither")
+    print("the proof of the declaration laws:", "every defect was seen" if failures == 0 else f"{failures} defect(s) went unseen")
+    return 0 if failures == 0 else 1
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("check", "self-test"))
+    parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    args = parser.parse_args(argv)
+    root = Path(args.root)
+    if args.command == "self-test":
+        return self_test()
+    problems = check(root)
+    for line in problems:
+        print(f"FAIL {line}")
+    print(f"declared-parameters: {len(CANONICAL)} canonical pipeline(s), {len(problems)} problem(s)")
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
