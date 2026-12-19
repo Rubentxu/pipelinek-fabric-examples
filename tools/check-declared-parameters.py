@@ -58,10 +58,15 @@ NOT_DECLARED = {
 # Los parametros que son un interruptor de publicacion: su valor es un si o un no.
 SWITCH = re.compile(r"_(PUBLISH|REGISTRY_INSECURE)$")
 
+# Una llamada: el identificador, el espacio que el formato quiera y el
+# parentesis. El espacio entre el nombre y el parentesis es FORMATO, no la ley:
+# un reformateo cosmetico no puede poner el comprobador en rojo.
+CALL = r"[ \t]*\("
+
 DECLARATION = re.compile(
-    r'^\s*(?P<kind>string|boolean|choice)\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"(?P<rest>.*)$'
+    r'^\s*(?P<kind>string|boolean|choice)' + CALL + r'\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"(?P<rest>.*)$'
 )
-CHOICES = re.compile(r'listOf\((?P<values>[^)]*)\)')
+CHOICES = re.compile(r'listOf' + CALL + r'(?P<values>[^)]*)\)')
 
 # El mapa de etapas que dice que perfil corre que. Los perfiles son sus claves,
 # y la forma de escribir el mapa no es la ley: la factoria del valor, los
@@ -72,10 +77,10 @@ NEXT_DECLARATION = re.compile(r'^\s*val\s', re.MULTILINE)
 PROFILE_KEY = re.compile(r'^\s*"(?P<profile>[a-z][a-z0-9-]*)"\s+to\b', re.MULTILINE)
 
 # El rango que declara un parametro numerico, leido de su linea.
-DECLARED_RANGE = re.compile(r'range\(\s*(?P<min>-?\d+)\s*,\s*(?P<max>-?\d+)\s*\)')
+DECLARED_RANGE = re.compile(r'range' + CALL + r'\s*(?P<min>-?\d+)\s*,\s*(?P<max>-?\d+)\s*\)')
 
 EXPORTED = re.compile(r'^\s*"(?P<name>[A-Z][A-Z0-9_]*)",?\s*$')
-PARAMETER_READ = re.compile(r'paramValue\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"\s*\)')
+PARAMETER_READ = re.compile(r'paramValue' + CALL + r'\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"\s*\)')
 
 
 def manifest_overridables(text: str) -> list[str]:
@@ -298,6 +303,15 @@ def self_test() -> int:
             file.write_text(text.replace(old, new, 1), encoding="utf-8")
         return apply
 
+    def edit_all(path: str, old: str, new: str):
+        """El mismo cambio en TODAS las ocurrencias: un reformateo del fichero entero."""
+        def apply(root: Path) -> None:
+            file = root / path
+            text = file.read_text(encoding="utf-8")
+            assert old in text, f"the mutant has nothing to change in {path}"
+            file.write_text(text.replace(old, new), encoding="utf-8")
+        return apply
+
     if check(source):
         print(f"FAIL the declarations as they stand do not hold: {check(source)[:3]}")
         failures += 1
@@ -310,8 +324,14 @@ def self_test() -> int:
     expect_red("a typed read of a name nobody declares", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'paramValue("PETCLINIC_NOPE")'), "declares no such parameter")
     expect_red("the profile read with the typed read", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'env("PETCLINIC_PROFILE")'), "is not read with the typed read")
     expect_red("the range of the coverage floor", edit("pipelines/petclinic-maven.pipeline.kts", "{ range(0, 100) }", "{ range(0, 1000) }"), "declares the range")
-    expect_green("a reformatted map of stages", edit("pipelines/petclinic-maven.pipeline.kts", '"quick" to setOf(', '"quick" to setOf ('))
-    print("the proof of the declaration laws:", "every defect was seen" if failures == 0 else f"{failures} defect(s) went unseen")
+    expect_green("a reformatted map of stages", edit_all("pipelines/petclinic-maven.pipeline.kts", '" to setOf(', '" to setOf ('))
+    expect_green("a reformatted closed set", edit_all("pipelines/petclinic-maven.pipeline.kts", "listOf(", "listOf ("))
+    expect_green("a reformatted range", edit_all("pipelines/petclinic-maven.pipeline.kts", "range(", "range ("))
+    expect_green("a reformatted typed read", edit_all("pipelines/petclinic-maven.pipeline.kts", "paramValue(", "paramValue ("))
+    expect_green("a reformatted declaration", edit_all("pipelines/petclinic-maven.pipeline.kts", "string(", "string ("))
+    expect_green("a reformatted choice", edit_all("pipelines/petclinic-maven.pipeline.kts", "choice(", "choice ("))
+    expect_green("a reformatted switch", edit_all("pipelines/petclinic-maven.pipeline.kts", "boolean(", "boolean ("))
+    print("the proof of the declaration laws:", "every defect was seen and no reformat turned the tree red" if failures == 0 else f"{failures} defect(s) went unseen")
     return 0 if failures == 0 else 1
 
 
