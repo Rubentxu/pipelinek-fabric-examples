@@ -6,7 +6,7 @@ pipeline {
         choice("GO_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
         string("GO_WORK_DIR", required = false)
         string("GO_TOOLCHAIN_VERSION", required = false)
-        string("GO_COVERAGE_MIN", required = false)
+        string("GO_COVERAGE_MIN", required = false) { range(0, 100) }
         boolean("GO_PUBLISH", required = false)
         string("GO_PUSH_REGISTRY", required = false)
         string("GO_PULL_REGISTRY", required = false)
@@ -49,18 +49,19 @@ pipeline {
     // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
-    // The value of the declared parameter [name]: the one the run carries, or the one the deployment left.
-    fun parameterText(name: String): String? = when (val value = paramValue(name)) {
+    // The value of a declared parameter: the one the run carries, or the one the deployment left.
+    fun parameterText(value: ParameterValue, fallback: String?): String? = when (value) {
         is ParameterValue.Text -> value.value
         is ParameterValue.Choice -> value.value
         is ParameterValue.Flag -> value.value.toString()
-        ParameterValue.Absent -> env(name)
+        ParameterValue.Absent -> fallback
         ParameterValue.Inactive -> null
     }
 
-    val activeProfile: String = parameterText("GO_PROFILE") ?: ""
-    val publicationEnabled: Boolean = activeProfile == "real-ci" && parameterText("GO_PUBLISH") == "true"
-    val workDir: String = parameterText("GO_WORK_DIR") ?: ""
+    val activeProfile: String = parameterText(paramValue("GO_PROFILE"), env("GO_PROFILE")) ?: ""
+    val publicationEnabled: Boolean = activeProfile == "real-ci" &&
+        parameterText(paramValue("GO_PUBLISH"), env("GO_PUBLISH")) == "true"
+    val workDir: String = parameterText(paramValue("GO_WORK_DIR"), env("GO_WORK_DIR")) ?: ""
 
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {

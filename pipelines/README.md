@@ -181,7 +181,7 @@ The four canonical pipelines declare the parameters they accept in the DSL itsel
 ```kotlin
 parameters {
     choice("PETCLINIC_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
-    string("PETCLINIC_COVERAGE_MIN", required = false)
+    string("PETCLINIC_COVERAGE_MIN", required = false) { range(0, 100) }
     boolean("PETCLINIC_PUBLISH", required = false)
     // ... one declaration per parameter the manifest carries as overridable
 }
@@ -210,6 +210,12 @@ PETCLINIC_PROFILE does not fit the type choice), and so is a name the pipeline d
 declare. `pipelinek validate --describe-parameters <script>` prints the contract as a JSON
 Schema, and the defaults of the deployment are the ones the manifest carries.
 
+The floor of the coverage declares the range it accepts (`range(0, 100)`), so a value outside
+it is refused at the admission with `the-parameter-value-breaks-a-constraint`. That refusal
+belongs to the channel that DELIVERS the value: the value that arrives through the environment
+is not compared with the declaration, which is why the first stage validates the profile, the
+floor and the publication switch again in the shell.
+
 ### The invocation the examples always had still works
 
 The value the deployment carries keeps arriving as the environment it always arrived as, and a
@@ -219,7 +225,7 @@ parameter the run delivers wins over it:
 |---|---|
 | `--param NAME=value` (the run delivers it) | the delivered value |
 | the environment of the run (the manifest defaults, the fleet template) | that value |
-| neither | the parameter is absent, and the deployment default answers |
+| neither | the parameter is absent, the body reads nothing, and the run ends red in `prepare` |
 
 So the invocation these examples have always documented keeps working, with the same values and
 the same verdict:

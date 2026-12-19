@@ -6,7 +6,7 @@ pipeline {
     // The parameters the pipeline declares it accepts: the name, the type and the closed set.
     parameters {
         choice("FASTAPI_PROFILE", listOf("quick", "developer", "real-ci"), required = false)
-        string("FASTAPI_COVERAGE_MIN", required = false)
+        string("FASTAPI_COVERAGE_MIN", required = false) { range(0, 100) }
         string("FASTAPI_WORK_DIR", required = false)
         boolean("FASTAPI_PUBLISH", required = false)
         string("FASTAPI_PUSH_REGISTRY", required = false)
@@ -52,18 +52,19 @@ pipeline {
     // The stages that change a registry or a cluster. They run only when the publication is enabled.
     val publishingStages = setOf("publish", "manifests", "deliver")
 
-    // The value of the declared parameter [name]: the one the run carries, or the one the deployment left.
-    fun parameterText(name: String): String? = when (val value = paramValue(name)) {
+    // The value of a declared parameter: the one the run carries, or the one the deployment left.
+    fun parameterText(value: ParameterValue, fallback: String?): String? = when (value) {
         is ParameterValue.Text -> value.value
         is ParameterValue.Choice -> value.value
         is ParameterValue.Flag -> value.value.toString()
-        ParameterValue.Absent -> env(name)
+        ParameterValue.Absent -> fallback
         ParameterValue.Inactive -> null
     }
 
-    val activeProfile: String = parameterText("FASTAPI_PROFILE") ?: ""
-    val publicationEnabled: Boolean = activeProfile == "real-ci" && parameterText("FASTAPI_PUBLISH") == "true"
-    val workDir: String = parameterText("FASTAPI_WORK_DIR") ?: ""
+    val activeProfile: String = parameterText(paramValue("FASTAPI_PROFILE"), env("FASTAPI_PROFILE")) ?: ""
+    val publicationEnabled: Boolean = activeProfile == "real-ci" &&
+        parameterText(paramValue("FASTAPI_PUBLISH"), env("FASTAPI_PUBLISH")) == "true"
+    val workDir: String = parameterText(paramValue("FASTAPI_WORK_DIR"), env("FASTAPI_WORK_DIR")) ?: ""
 
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {

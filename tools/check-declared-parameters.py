@@ -19,7 +19,13 @@ Lo que este comprobador exige, y por que:
   * ninguna declaracion es obligatoria (el valor del despliegue llega por el
     entorno, y una obligatoria rechazaria la invocacion antigua);
   * cada parametro declarado llega al guion: lo lee el cuerpo con
-    `paramValue`, o lo escribe el primer stage en `env.sh`.
+    `paramValue("NOMBRE")`, o lo escribe el primer stage en `env.sh`;
+  * cada lectura con `paramValue("NOMBRE")` nombra un parametro declarado: una
+    lectura de un nombre que nadie declara rompe el guion al construir el plan;
+  * el perfil se lee con la lectura tipada, porque es el parametro que decide
+    que etapas corren y el valor lo decide el plan, no el shell;
+  * el piso de la cobertura declara el rango que acepta, para que un valor que
+    no encaja se niegue en la admision y no solo en el shell que lo lee.
 
     catalog.py check              las leyes del catalogo de jobs/
     catalog.py self-test          la prueba de esas leyes
@@ -56,7 +62,18 @@ DECLARATION = re.compile(
     r'^\s*(?P<kind>string|boolean|choice)\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"(?P<rest>.*)$'
 )
 CHOICES = re.compile(r'listOf\((?P<values>[^)]*)\)')
-PROFILE_OF_PIPELINE = re.compile(r'^\s*"(?P<profile>[a-z][a-z0-9-]*)"\s+to\s+setOf\(', re.MULTILINE)
+
+# El mapa de etapas que dice que perfil corre que. Los perfiles son sus claves,
+# y la forma de escribir el mapa no es la ley: la factoria del valor, los
+# espacios y los saltos de linea son formato, y una ley que lee un formato
+# convierte un reformateo cosmetico en un rojo que no dice nada.
+STAGES_OF_PROFILE = re.compile(r'^\s*val\s+stagesOfProfile\b', re.MULTILINE)
+NEXT_DECLARATION = re.compile(r'^\s*val\s', re.MULTILINE)
+PROFILE_KEY = re.compile(r'^\s*"(?P<profile>[a-z][a-z0-9-]*)"\s+to\b', re.MULTILINE)
+
+# El rango que declara un parametro numerico, leido de su linea.
+DECLARED_RANGE = re.compile(r'range\(\s*(?P<min>-?\d+)\s*,\s*(?P<max>-?\d+)\s*\)')
+
 EXPORTED = re.compile(r'^\s*"(?P<name>[A-Z][A-Z0-9_]*)",?\s*$')
 PARAMETER_READ = re.compile(r'paramValue\(\s*"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"\s*\)')
 
@@ -115,9 +132,35 @@ def declared(block: list[str]) -> list[tuple[str, str, str | None, bool, bool]]:
     return found
 
 
+def declared_ranges(block: list[str]) -> dict[str, tuple[int, int]]:
+    """El rango que declara cada parametro que declara uno, por nombre."""
+    ranges: dict[str, tuple[int, int]] = {}
+    for line in block:
+        match = DECLARATION.match(line)
+        if not match:
+            continue
+        found = DECLARED_RANGE.search(line)
+        if found:
+            ranges[match.group("name")] = (int(found.group("min")), int(found.group("max")))
+    return ranges
+
+
 def profiles_of(script: str) -> list[str]:
-    """Los perfiles que el pipeline declara que corre."""
-    return [m.group("profile") for m in PROFILE_OF_PIPELINE.finditer(script)]
+    """Los perfiles que el pipeline declara que corre: las claves del mapa de etapas.
+
+    El mapa se busca por su declaracion y se lee hasta la siguiente, y de el se
+    toman las claves. El valor del mapa se lee por su forma --la factoria, los
+    espacios, los saltos de linea-- y no por una letra: un reformateo cosmetico no
+    puede poner el comprobador en rojo.
+    """
+    start = STAGES_OF_PROFILE.search(script)
+    if start is None:
+        return []
+    block = script[start.start():]
+    following = NEXT_DECLARATION.search(block, start.end() - start.start())
+    if following is not None:
+        block = block[:following.start()]
+    return [m.group("profile") for m in PROFILE_KEY.finditer(block)]
 
 
 def exported_names(script: str) -> list[str]:
@@ -201,6 +244,21 @@ def check(root: Path) -> list[str]:
         for name, _, _, _, _ in declarations:
             if name not in reads and name not in exported:
                 problems.append(f"{key}: the parameter '{name}' reaches neither the body nor the shell")
+        for name in sorted(reads):
+            if name not in names:
+                problems.append(f"{key}: the body reads '{name}' and the pipeline declares no such parameter")
+        for name in names:
+            if name.endswith("_PROFILE") and name not in reads:
+                problems.append(f"{key}: the profile '{name}' is not read with the typed read")
+
+        ranges = declared_ranges(block)
+        for name in names:
+            if not name.endswith("_COVERAGE_MIN"):
+                continue
+            if name not in ranges:
+                problems.append(f"{key}: the coverage floor '{name}' declares no range")
+            elif ranges[name] != (0, 100):
+                problems.append(f"{key}: the coverage floor '{name}' declares the range {ranges[name]} and not the one of a percentage")
 
     return problems
 
@@ -221,6 +279,17 @@ def self_test() -> int:
                 print(f"FAIL the law of {name} did not see its defect (said: {said[:2]})")
                 failures += 1
 
+    def expect_green(name: str, mutate) -> None:
+        nonlocal failures
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "tree"
+            shutil.copytree(source, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            mutate(copy)
+            said = check(copy)
+            if said:
+                print(f"FAIL the law of {name} turned a reformatted tree red (said: {said[:2]})")
+                failures += 1
+
     def edit(path: str, old: str, new: str):
         def apply(root: Path) -> None:
             file = root / path
@@ -238,6 +307,10 @@ def self_test() -> int:
     expect_red("a default of the declaration", edit("pipelines/petclinic-maven.pipeline.kts", 'string("PETCLINIC_WORK_DIR", required = false)', 'string("PETCLINIC_WORK_DIR", required = false, defaultValue = "petclinic-work")'), "default")
     expect_red("an obligatory parameter", edit("pipelines/petclinic-maven.pipeline.kts", 'string("PETCLINIC_WORK_DIR", required = false)', 'string("PETCLINIC_WORK_DIR", required = true)'), "is required")
     expect_red("a parameter that reaches nobody", edit("pipelines/petclinic-maven.pipeline.kts", '        "PETCLINIC_IMAGE_TAG",\n', ""), "reaches neither")
+    expect_red("a typed read of a name nobody declares", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'paramValue("PETCLINIC_NOPE")'), "declares no such parameter")
+    expect_red("the profile read with the typed read", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'env("PETCLINIC_PROFILE")'), "is not read with the typed read")
+    expect_red("the range of the coverage floor", edit("pipelines/petclinic-maven.pipeline.kts", "{ range(0, 100) }", "{ range(0, 1000) }"), "declares the range")
+    expect_green("a reformatted map of stages", edit("pipelines/petclinic-maven.pipeline.kts", '"quick" to setOf(', '"quick" to setOf ('))
     print("the proof of the declaration laws:", "every defect was seen" if failures == 0 else f"{failures} defect(s) went unseen")
     return 0 if failures == 0 else 1
 
