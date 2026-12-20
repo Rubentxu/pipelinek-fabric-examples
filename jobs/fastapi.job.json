@@ -11,6 +11,7 @@
     "network to github.com and PyPI",
     "a Python/uv toolchain template",
     "developer and real-ci: a reachable PostgreSQL",
+    "developer and real-ci: credentials fastapi-secret-key and fastapi-first-superuser-password registered in the store (quick needs none: ephemeral scaffolding values)",
     "real-ci with publication: a registry and a cluster"
   ],
   "duration": {

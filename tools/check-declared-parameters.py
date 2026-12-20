@@ -25,7 +25,12 @@ Lo que este comprobador exige, y por que:
   * el perfil se lee con la lectura tipada, porque es el parametro que decide
     que etapas corren y el valor lo decide el plan, no el shell;
   * el piso de la cobertura declara el rango que acepta, para que un valor que
-    no encaja se niegue en la admision y no solo en el shell que lo lee.
+    no encaja se niegue en la admision y no solo en el shell que lo lee;
+  * los valores privados de la app no son parametros ni se exportan a `env.sh`:
+    el manifiesto no los lleva como overridable, el primer stage no los copia
+    al fichero persistente, las etapas que los consumen los enlazan como
+    credenciales del store y el perfil sin enlace cae a un valor efimero en
+    el proceso del paso (PKH-845).
 
     catalog.py check              las leyes del catalogo de jobs/
     catalog.py self-test          la prueba de esas leyes
@@ -39,21 +44,34 @@ FAIL nombra el pipeline y la causa), 2 en errores de uso.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 # Los pipelines que declaran sus parametros, y el prefijo de sus nombres.
 CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript")
 
-# Un parametro cuyo valor es un secreto de andamiaje no se declara: la
-# propuesta lo manda a la credencial del store, nunca a un parametro del job
-# (fuera de alcance: PKH-793 no decide tipos con secreto).
-NOT_DECLARED = {
-    "fastapi": ("FASTAPI_SECRET_KEY", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+# Los valores privados de la app de fastapi: nunca un parametro del job ni una
+# linea de env.sh. developer/real-ci los enlazan desde el store solo en las
+# etapas que los consumen; quick corre sin enlace y el shell cae al literal
+# efimero del fragmento. PKH-793 difirio esta conversion; PKH-845 la cierra.
+# Cada tupla: (variable de entorno del paso, identificador de la credencial).
+PRIVATE_VALUES = {
+    "fastapi": (
+        ("FASTAPI_SECRET_KEY", "fastapi-secret-key"),
+        ("FASTAPI_FIRST_SUPERUSER_PASSWORD", "fastapi-first-superuser-password"),
+    ),
 }
+
+# Los marcadores sinteticos de la simulacion: si aparecen en un fichero
+# persistente o en una salida, la ley de lo privado esta rota.
+PRIVATE_MARKERS = ("pk845-marker-secret-7f3a1c", "pk845-marker-password-9c2e4b")
 
 # Los parametros que son un interruptor de publicacion: su valor es un si o un no.
 SWITCH = re.compile(r"_(PUBLISH|REGISTRY_INSECURE)$")
@@ -215,11 +233,8 @@ def check(root: Path) -> list[str]:
         for name in sorted(duplicates):
             problems.append(f"{key}: the parameter '{name}' is declared more than once")
 
-        expected = [
-            name
-            for name in manifest_overridables(manifest)
-            if name not in NOT_DECLARED.get(key, ())
-        ]
+        overridables = manifest_overridables(manifest)
+        expected = overridables
         for name in expected:
             if name not in names:
                 problems.append(f"{key}: the parameter '{name}' is not declared")
@@ -246,6 +261,15 @@ def check(root: Path) -> list[str]:
 
         reads = {m.group("name") for m in PARAMETER_READ.finditer(script)}
         exported = exported_names(script)
+        for name, credential in PRIVATE_VALUES.get(key, ()):
+            if name in overridables:
+                problems.append(f"{key}: the private value '{name}' is a plain manifest parameter and would persist in env.sh")
+            if name in exported:
+                problems.append(f"{key}: the private value '{name}' is exported to env.sh and would persist in the work directory")
+            if f'CredentialsBinding.string("{credential}", "{name}")' not in script:
+                problems.append(f"{key}: the private value '{name}' is not bound from credential '{credential}'")
+            if f"{name}:-" not in script:
+                problems.append(f"{key}: the private value '{name}' has no ephemeral fallback for the unbound profile")
         for name, _, _, _, _ in declarations:
             if name not in reads and name not in exported:
                 problems.append(f"{key}: the parameter '{name}' reaches neither the body nor the shell")
@@ -265,6 +289,90 @@ def check(root: Path) -> list[str]:
             elif ranges[name] != (0, 100):
                 problems.append(f"{key}: the coverage floor '{name}' declares the range {ranges[name]} and not the one of a percentage")
 
+    return problems
+
+
+def app_env_fragment(script: str) -> str:
+    """El fragmento shell de `appEnvExports`, tal como el DSL lo entrega al paso."""
+    match = re.search(r'val appEnvExports\s*=\s*"""(.*?)"""', script, re.DOTALL)
+    if match is None:
+        return ""
+    return textwrap.dedent(match.group(1)).replace("${'$'}", "$")
+
+
+def prove_private_values_absent(source: Path) -> list[str]:
+    """La preparacion del entorno, ejecutada en un temporal con marcadores.
+
+    Genera el env.sh con las mismas reglas que el primer stage (solo los
+    nombres exportados, con los marcadores presentes en el entorno del
+    despliegue), resuelve el fragmento de la app con los valores enlazados
+    y sin enlazar, y exige tres cosas: el valor enlazado llega al proceso,
+    el perfil sin enlace resuelve a un efimero no vacio, y ningun fichero
+    persistente (env.sh incluido) ni salida del paso contiene un marcador.
+    Al morir cada proceso no queda rastro en disco: esa es la limpieza al
+    cancelar, porque lo privado nunca toco el directorio de trabajo.
+    """
+    problems: list[str] = []
+    shell = shutil.which("sh")
+    if shell is None:
+        return ["fastapi: no sh on PATH to simulate the environment preparation"]
+    script = (source / "pipelines" / "fastapi.pipeline.kts").read_text(encoding="utf-8")
+    fragment = app_env_fragment(script)
+    if not fragment:
+        return ["fastapi: no appEnvExports fragment to simulate"]
+    secret_marker, password_marker = PRIVATE_MARKERS
+    deployment = {
+        "FASTAPI_PROFILE": "developer",
+        "FASTAPI_WORK_DIR": "work",
+        "FASTAPI_DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/app",
+        "FASTAPI_PROJECT_NAME": "Full Stack FastAPI Example",
+        "FASTAPI_FIRST_SUPERUSER": "admin@example.com",
+        "FASTAPI_SECRET_KEY": secret_marker,
+        "FASTAPI_FIRST_SUPERUSER_PASSWORD": password_marker,
+    }
+    env_sh = "\n".join(
+        f"export {name}={shlex.quote(deployment.get(name, ''))}"
+        for name in exported_names(script)
+    ) + "\n"
+    bound_probe = (
+        '. "$1/env.sh"\n' + fragment + "\n"
+        '[ "$SECRET_KEY" = "$FASTAPI_SECRET_KEY" ] && [ "$FIRST_SUPERUSER_PASSWORD" = "$FASTAPI_FIRST_SUPERUSER_PASSWORD" ]'
+        " && echo resolved=bound || echo resolved=not-bound\n"
+        "printf '%s\\n' '5 passed in 0.1s' > \"$1/unit.log\"\n"
+        "mkdir -p \"$1/artifacts\" && printf '%s\\n' '<testsuites/>' > \"$1/artifacts/junit-unit.xml\"\n"
+    )
+    quick_probe = (
+        '. "$1/env.sh"\n' + fragment + "\n"
+        '[ -n "$SECRET_KEY" ] && [ "$SECRET_KEY" != "${FASTAPI_SECRET_KEY:-}" ]'
+        ' && [ -n "$FIRST_SUPERUSER_PASSWORD" ] && [ "$FIRST_SUPERUSER_PASSWORD" != "${FASTAPI_FIRST_SUPERUSER_PASSWORD:-}" ]'
+        " && echo resolved=ephemeral || echo resolved=broken\n"
+    )
+    base_env = {"PATH": os.environ.get("PATH", "")}
+    with tempfile.TemporaryDirectory() as scratch:
+        work = Path(scratch) / "work"
+        work.mkdir()
+        (work / "env.sh").write_text(env_sh, encoding="utf-8")
+        bound = subprocess.run(
+            [shell, "-c", bound_probe, "probe", str(work)],
+            env={**base_env, "FASTAPI_SECRET_KEY": secret_marker,
+                 "FASTAPI_FIRST_SUPERUSER_PASSWORD": password_marker},
+            capture_output=True, text=True, timeout=30,
+        )
+        if "resolved=bound" not in bound.stdout:
+            problems.append(f"fastapi: the bound private values did not reach the step (said: {bound.stdout.strip()[:80]!r})")
+        quick = subprocess.run(
+            [shell, "-c", quick_probe, "probe", str(work)],
+            env=base_env, capture_output=True, text=True, timeout=30,
+        )
+        if "resolved=ephemeral" not in quick.stdout:
+            problems.append(f"fastapi: the unbound profile did not resolve ephemeral values (said: {quick.stdout.strip()[:80]!r})")
+        outputs = bound.stdout + bound.stderr + quick.stdout + quick.stderr
+        for marker in PRIVATE_MARKERS:
+            if marker in outputs:
+                problems.append("fastapi: a private marker reached the step output")
+            for path in sorted(work.rglob("*")):
+                if path.is_file() and marker in path.read_text(encoding="utf-8", errors="replace"):
+                    problems.append(f"fastapi: a private marker persisted in {path.relative_to(Path(scratch))}")
     return problems
 
 
@@ -324,6 +432,9 @@ def self_test() -> int:
     expect_red("a typed read of a name nobody declares", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'paramValue("PETCLINIC_NOPE")'), "declares no such parameter")
     expect_red("the profile read with the typed read", edit("pipelines/petclinic-maven.pipeline.kts", 'paramValue("PETCLINIC_PROFILE")', 'env("PETCLINIC_PROFILE")'), "is not read with the typed read")
     expect_red("the range of the coverage floor", edit("pipelines/petclinic-maven.pipeline.kts", "{ range(0, 100) }", "{ range(0, 1000) }"), "declares the range")
+    expect_red("a private value exported to env.sh", edit("pipelines/fastapi.pipeline.kts", '        "FASTAPI_DATABASE_URL",\n', '        "FASTAPI_DATABASE_URL",\n        "FASTAPI_SECRET_KEY",\n'), "exported to env.sh")
+    expect_red("a private value as a manifest parameter", edit("pipelines/fastapi.pipeline.yaml", "  overridable:\n    FASTAPI_PROFILE:", '  overridable:\n    FASTAPI_SECRET_KEY:\n      default: planted\n      description: "planted defect"\n    FASTAPI_PROFILE:'), "plain manifest parameter")
+    expect_red("a private value without its credential binding", edit_all("pipelines/fastapi.pipeline.kts", 'CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY")', 'CredentialsBinding.string("fastapi-staging-kubeconfig", "E2E_KUBECONFIG")'), "is not bound from credential")
     expect_green("a reformatted map of stages", edit_all("pipelines/petclinic-maven.pipeline.kts", '" to setOf(', '" to setOf ('))
     expect_green("a reformatted closed set", edit_all("pipelines/petclinic-maven.pipeline.kts", "listOf(", "listOf ("))
     expect_green("a reformatted range", edit_all("pipelines/petclinic-maven.pipeline.kts", "range(", "range ("))
@@ -331,6 +442,12 @@ def self_test() -> int:
     expect_green("a reformatted declaration", edit_all("pipelines/petclinic-maven.pipeline.kts", "string(", "string ("))
     expect_green("a reformatted choice", edit_all("pipelines/petclinic-maven.pipeline.kts", "choice(", "choice ("))
     expect_green("a reformatted switch", edit_all("pipelines/petclinic-maven.pipeline.kts", "boolean(", "boolean ("))
+    absent = prove_private_values_absent(source)
+    for line in absent:
+        print(f"FAIL {line}")
+        failures += 1
+    if not absent:
+        print("private values resolve inside the step and persist nowhere (temp-dir simulation with synthetic markers)")
     print("the proof of the declaration laws:", "every defect was seen and no reformat turned the tree red" if failures == 0 else f"{failures} defect(s) went unseen")
     return 0 if failures == 0 else 1
 

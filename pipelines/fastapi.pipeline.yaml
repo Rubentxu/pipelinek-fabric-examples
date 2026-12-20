@@ -19,6 +19,11 @@ spec:
     FASTAPI_STAGING_SERVICE: fastapi-staging
     FASTAPI_PROJECT_NAME: Full Stack FastAPI Example
     FASTAPI_FIRST_SUPERUSER: admin@example.com
+  # Private app values are not parameters of this manifest: register the
+  # credentials fastapi-secret-key and fastapi-first-superuser-password in
+  # the credential store. developer and real-ci bind them only inside the
+  # stages that consume them; quick uses ephemeral scaffolding values that
+  # never reach env.sh or any other persistent file (PKH-845).
   overridable:
     FASTAPI_PROFILE:
       default: quick
@@ -50,9 +55,3 @@ spec:
     FASTAPI_DATABASE_URL:
       default: postgresql://postgres:postgres@localhost:5432/app
       description: "the PostgreSQL the database-backed stages probe and use; integration, migrations and coverage report NOT_RUN when nothing listens there"
-    FASTAPI_SECRET_KEY:
-      default: reference-test-secret-key-not-a-real-secret
-      description: "the JWT signing key of the test run: scaffolding, not a credential; override it for any run against real infrastructure"
-    FASTAPI_FIRST_SUPERUSER_PASSWORD:
-      default: reference-test-password
-      description: "the superuser password of the test run: scaffolding, not a credential; override it for any run against real infrastructure"

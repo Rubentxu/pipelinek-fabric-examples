@@ -18,6 +18,9 @@ pipeline {
     }
 
     // The variables the shell stages read. They are written to `env.sh` by the first stage.
+    // The private app values (the signing key and the superuser password) are deliberately
+    // absent: `env.sh` persists in the work directory, so a real value copied there would
+    // outlive the run. They are bound per consuming stage instead (see `appEnvExports`).
     val exportedVariables = listOf(
         "FASTAPI_PROFILE",
         "FASTAPI_WORK_DIR",
@@ -33,10 +36,8 @@ pipeline {
         "FASTAPI_STAGING_SERVICE",
         "FASTAPI_APP_PORT",
         "FASTAPI_DATABASE_URL",
-        "FASTAPI_SECRET_KEY",
         "FASTAPI_PROJECT_NAME",
         "FASTAPI_FIRST_SUPERUSER",
-        "FASTAPI_FIRST_SUPERUSER_PASSWORD",
     )
 
     // The stages each profile runs. The names of the profiles are the laboratory's three, and no others.
@@ -87,14 +88,19 @@ pipeline {
         "export $name=${shellQuoted(env(name) ?: "")}"
     }
 
-    // The application settings the project needs to import `app.core.config`. They arrive from the
+    // The application settings the project needs to import `app.core.config`.
+    // SECRET_KEY and FIRST_SUPERUSER_PASSWORD resolve inside the step process only:
+    // developer/real-ci bind them from the credential store (the consuming stages
+    // wrap their steps in `withCredentials`), and quick runs unbound, so the shell
+    // falls back to ephemeral scaffolding literals. Neither path writes the values
+    // to `env.sh` or any other persistent file.
     val appEnvExports = """
         export FASTAPI_ENV=development
         export PROJECT_NAME="${'$'}FASTAPI_PROJECT_NAME"
-        export SECRET_KEY="${'$'}FASTAPI_SECRET_KEY"
+        export SECRET_KEY="${'$'}{FASTAPI_SECRET_KEY:-reference-test-secret-key-not-a-real-secret}"
         export DATABASE_URL="${'$'}FASTAPI_DATABASE_URL"
         export FIRST_SUPERUSER="${'$'}FASTAPI_FIRST_SUPERUSER"
-        export FIRST_SUPERUSER_PASSWORD="${'$'}FASTAPI_FIRST_SUPERUSER_PASSWORD"
+        export FIRST_SUPERUSER_PASSWORD="${'$'}{FASTAPI_FIRST_SUPERUSER_PASSWORD:-reference-test-password}"
     """.trimIndent()
 
     // The probe that decides whether the database-backed stages run or report NOT_RUN.
@@ -231,7 +237,7 @@ pipeline {
             """.trimIndent()))
         }
         stage("unit") {
-            sh(stageOrSkip("unit", withFragments("""
+            val unitScript = stageOrSkip("unit", withFragments("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 mkdir -p "${'$'}FASTAPI_WORK_DIR/nodb-tests"
@@ -303,7 +309,17 @@ pipeline {
                   verdict=1
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
-            """.trimIndent())))
+            """.trimIndent()))
+            // developer/real-ci bind the app secrets from the credential store for this
+            // step only; quick runs unbound and the shell fragment uses ephemeral values.
+            if (reasonToSkip("unit") == null && activeProfile != "quick") {
+                withCredentials(listOf(
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                )) { sh(unitScript) }
+            } else {
+                sh(unitScript)
+            }
             if (reasonToSkip("unit") == null) junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
             sh(stageOrSkip("unit", """
                 set -eu
@@ -320,7 +336,7 @@ pipeline {
             """.trimIndent()))
         }
         stage("integration") {
-            sh(stageOrSkip("integration", withFragments("""
+            val integrationScript = stageOrSkip("integration", withFragments("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 workspace="${'$'}PWD"
@@ -355,7 +371,16 @@ pipeline {
                   verdict=1
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/integration/verdict"
-            """.trimIndent())))
+            """.trimIndent()))
+            // This stage only runs in developer/real-ci: bind the app secrets for this step.
+            if (reasonToSkip("integration") == null) {
+                withCredentials(listOf(
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                )) { sh(integrationScript) }
+            } else {
+                sh(integrationScript)
+            }
             if (reasonToSkip("integration") == null) junitResults("junit-reports/integration/junit.xml", ".", failOnFailure = false)
             sh(stageOrSkip("integration", """
                 set -eu
@@ -372,7 +397,7 @@ pipeline {
             """.trimIndent()))
         }
         stage("migrations") {
-            sh(stageOrSkip("migrations", withFragments("""
+            val migrationsScript = stageOrSkip("migrations", withFragments("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 DB_IS_REACHABLE
@@ -387,7 +412,16 @@ pipeline {
                   exit 1
                 fi
                 echo migrations=upgraded
-            """.trimIndent())))
+            """.trimIndent()))
+            // This stage only runs in developer/real-ci: bind the app secrets for this step.
+            if (reasonToSkip("migrations") == null) {
+                withCredentials(listOf(
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                )) { sh(migrationsScript) }
+            } else {
+                sh(migrationsScript)
+            }
         }
         stage("containers") {
             sh(stageOrSkip("containers", """
@@ -429,7 +463,7 @@ pipeline {
             """.trimIndent()))
         }
         stage("coverage") {
-            sh(stageOrSkip("coverage", withFragments("""
+            val coverageScript = stageOrSkip("coverage", withFragments("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 DB_IS_REACHABLE
@@ -458,7 +492,16 @@ pipeline {
                   echo "the coverage is under the floor the manifest declares" >&2
                   exit 1
                 fi
-            """.trimIndent())))
+            """.trimIndent()))
+            // This stage only runs in real-ci: bind the app secrets for this step.
+            if (reasonToSkip("coverage") == null) {
+                withCredentials(listOf(
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                )) { sh(coverageScript) }
+            } else {
+                sh(coverageScript)
+            }
         }
         stage("artifacts") {
             sh(stageOrSkip("artifacts", """
