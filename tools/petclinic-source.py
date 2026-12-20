@@ -31,6 +31,14 @@ header line and body sha256 against the pin. A sibling clone that is not present
 reported as SKIP with the paths that were tried; a missing sibling never fails the
 check, and a present copy that does not match always does.
 
+When this repository's git history is present, `check` also corroborates the pin's
+provenance: `git show <examplesCommit>:<path>` must hash to the pinned canonical
+sha256 for every canonical file, so a pin commit that did not produce the pinned
+bytes fails even when the working-tree files match the pin. An archived tree with
+no git history (or a shallow clone without the pinned commit) reports the
+provenance as SKIP instead; a full clone whose history lacks the pinned commit
+fails, because the pin claims a provenance this repository does not hold.
+
 Sibling clones are located, in order, by the environment variable named in each pin
 entry (`PETCLINIC_SIBLING_E2E`, `PETCLINIC_SIBLING_PK`), then as `<repo>/../<clone>`
 and `<repo>/../../<clone>` relative to this repository root.
@@ -135,6 +143,52 @@ def git_head(root: Path) -> tuple[str, str] | None:
     return full, short
 
 
+def git_repository(root: Path) -> bool:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-dir"],
+            capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+def git_is_shallow(root: Path) -> bool:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+            capture_output=True, text=True, timeout=15, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "true"
+
+
+def git_commit_present(root: Path, commit: str) -> bool:
+    if not commit:
+        return False
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", f"{commit}^{{commit}}"],
+            capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+def git_show_bytes(root: Path, commit: str, rel_path: str) -> bytes | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "show", f"{commit}:{rel_path}"],
+            capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
 def sibling_root(entry: dict, repo_root: Path) -> tuple[Path | None, list[Path]]:
     tried: list[Path] = []
     env_name = entry.get("siblingEnv", "")
@@ -189,6 +243,27 @@ def run_check(root: Path) -> int:
             failures += 1
         else:
             print(f"OK {entry['path']}: sha256 matches the pin")
+    pin_commit = str(pin.get("examplesCommit", ""))
+    if not git_repository(root):
+        print(f"SKIP provenance: no git history at {root}; the pinned commit {pin_commit[:12]} cannot be corroborated with git show")
+    elif git_commit_present(root, pin_commit):
+        for entry in pin["canonical"]:
+            blob = git_show_bytes(root, pin_commit, entry["path"])
+            if blob is None:
+                print(f"FAIL {entry['path']}: pinned commit {pin_commit[:12]} does not contain the canonical file")
+                failures += 1
+                continue
+            actual = sha256_hex(blob)
+            if actual != entry["sha256"]:
+                print(f"FAIL {entry['path']}: pinned commit {pin_commit[:12]} holds sha256 {actual[:12]} but the pin states {entry['sha256'][:12]}")
+                failures += 1
+            else:
+                print(f"OK {entry['path']}: pinned commit {pin_commit[:12]} holds the pinned bytes (git show)")
+    elif git_is_shallow(root):
+        print(f"SKIP provenance: shallow clone does not hold the pinned commit {pin_commit[:12]}; corroborate it with git show in a full clone")
+    else:
+        print(f"FAIL provenance: pinned commit {pin_commit[:12]} is not present in this repository")
+        failures += 1
     canonical_rel = lab_canonical(pin)["path"]
     for entry in pin["derived"]:
         label = f"{entry['repo']}/{entry['path']}"

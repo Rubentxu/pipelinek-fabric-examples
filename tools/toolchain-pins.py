@@ -382,6 +382,8 @@ def self_test() -> int:
     expect("a definition drift past its lock is refused", any("does not reproduce from its definition" in p for p in problems), problems)
     problems = mutated(PIN_REL, '"sdkVersion": "0.109.0"', '"sdkVersion": "0.108.0"')
     expect("a sealed runtime that is not the published one is refused", any("disagree inside the pin file" in p for p in problems), problems)
+    problems = mutated(README_REL, pins["distribution"]["fabric"]["revision"], "a8d21d7d62ba")
+    expect("a guide that only shortens the fabric revision is refused", any("guide does not state" in p for p in problems), problems)
 
     with tempfile.TemporaryDirectory() as scratch:
         binary = Path(scratch) / "yq"

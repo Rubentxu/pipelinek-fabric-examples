@@ -277,7 +277,9 @@ huella de distribución sellada
 `128ea5f83d28cd65e4c87e3272909337e9c1b65c00081e243c91bef8047ff1a7` (66 jars, 107663530 bytes),
 porque la release publicada no compila los canónicos que declaran `parameters{}`; la receta de
 sellado está en la entrada del lock. La candidata que fija este ejemplo,
-`fabric-candidate@a8d21d7d62ba`, declaraba el sello publicado anterior (`76b6de718`, huella
+`fabric-candidate@a8d21d7d62ba` (revisión `a8d21d7d62ba8f0e32f1022087855f727bfd6820`, la misma
+que declara [`../tools/toolchain-environment.pin.json`](../tools/toolchain-environment.pin.json)),
+declaraba el sello publicado anterior (`76b6de718`, huella
 `5a89da05…`). Ninguna release publicada de Fabric sella aún 0.109.0 (la `v0.10.0` sella 0.108.0),
 así que esa mitad queda registrada como **candidata** declarada en el árbol, no como release,
 hasta que Fabric la distribuya; cuando exista su `release.json` publicado, el generador acepta

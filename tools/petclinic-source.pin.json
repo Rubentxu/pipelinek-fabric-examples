@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "ad27917f8afa17a15c2016d4b932eb9b2770df8e",
+  "examplesCommit": "938f471f416cb8cdadb757cf1dd0a4b866961cdc",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
