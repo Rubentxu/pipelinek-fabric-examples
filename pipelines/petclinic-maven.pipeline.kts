@@ -94,7 +94,7 @@ pipeline {
                 # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}PETCLINIC_WORK_DIR" in
                   ''|/*) ;;
-                  *) PETCLINIC_WORK_DIR="${'$'}PWD/${'$'}PETCLINIC_WORK_DIR}"; export PETCLINIC_WORK_DIR ;;
+                  *) PETCLINIC_WORK_DIR="${'$'}PWD/${'$'}PETCLINIC_WORK_DIR"; export PETCLINIC_WORK_DIR ;;
                 esac
                 # The build keeps its home in the work directory: the root of the image is read-only,
                 # and a Maven that wrote its distribution under the home of the user would fail there.
