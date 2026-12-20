@@ -143,7 +143,7 @@ source the Jenkins jobs of the examples are created from: nothing is created or 
 `python3 tools/catalog.py list` prints it; `python3 tools/catalog.py check` is the law that the
 catalog is whole (a job per pipeline and a pipeline per job, a manifest that defaults to `quick`,
 nothing that publishes, deploys, applies or reports unless declared, every destination empty, a
-reason for every `NOT_RUN`, a product gap listed wherever the script declares one, no secret);
+reason for every `NOT_RUN`, each product gap listed once in the job manifest, no secret);
 `python3 tools/catalog.py self-test` plants a defect for each law and demands the check says it.
 
 The six canonical pipelines (`petclinic-maven`, `fastapi`, `productcatalog-go`, `typescript`,

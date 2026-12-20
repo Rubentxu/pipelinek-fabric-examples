@@ -105,6 +105,12 @@ def check(root: Path) -> list[str]:
             problems.append(f"{key}: needs is empty")
         if not job["demonstrates"].strip():
             problems.append(f"{key}: demonstrates is empty")
+        # The job manifest is the only place a product gap is expressed: a comment in the
+        # script, in any language and reformatted at will, must never decide the verdict.
+        if not isinstance(job["gaps"], list) or not all(
+            isinstance(gap, str) and gap.strip() for gap in job["gaps"]
+        ):
+            problems.append(f"{key}: gaps is not a list of non-empty limitations")
         duration = job["duration"]
         if not isinstance(duration, dict) or not duration.get("quick") or not duration.get("real-ci"):
             problems.append(f"{key}: duration names no time for quick and for real-ci")
@@ -117,14 +123,6 @@ def check(root: Path) -> list[str]:
         manifest_path = root / job["manifest"]
         if manifest_path.is_file():
             problems.extend(check_manifest(key, manifest_path.read_text(encoding="utf-8")))
-        script_path = root / job["pipeline"]
-        if script_path.is_file():
-            script = script_path.read_text(encoding="utf-8")
-            declares_gap = "Product gap" in script
-            if declares_gap and not job["gaps"]:
-                problems.append(f"{key}: the script declares a product gap and the job lists none")
-            if job["gaps"] and not declares_gap:
-                problems.append(f"{key}: the job lists a product gap and the script does not declare it")
 
     for path in list((root / "pipelines").glob("*")) + list((root / "jobs").glob("*")):
         if path.is_file():
@@ -193,6 +191,17 @@ def self_test() -> int:
                 print(f"FAIL the law of {name} did not see its defect (said: {said[:2]})")
                 failures += 1
 
+    def expect_green(name: str, mutate) -> None:
+        nonlocal failures
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "tree"
+            shutil.copytree(source, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            mutate(copy)
+            said = check(copy)
+            if said:
+                print(f"FAIL the law of {name} turned a reformatted tree red (said: {said[:2]})")
+                failures += 1
+
     def edit(path: str, old: str, new: str):
         def apply(root: Path) -> None:
             file = root / path
@@ -211,10 +220,34 @@ def self_test() -> int:
     expect_red("a destination ships empty", edit("pipelines/matrix-jdk.pipeline.yaml", 'MATRIX_PUSH_REGISTRY:\n      default: ""', 'MATRIX_PUSH_REGISTRY:\n      default: "registry.example"'), "ships empty")
     expect_red("the quick profile is the default", edit("pipelines/nightly-scan.pipeline.yaml", 'NIGHT_PROFILE:\n      default: quick', 'NIGHT_PROFILE:\n      default: real-ci'), "not quick")
     expect_red("a NOT_RUN says why", _blank_reason, "NOT_RUN with no reason")
-    expect_red("a gap is declared in both places", edit("jobs/failure-handling.job.json", '"gaps": [', '"gaps": [], "x": ['), "declares a product gap")
+    expect_red("a gap is a non-empty limitation", _empty_gap, "gaps is not")
+    expect_red("gaps is obligatory", _drop_gaps, "the job lacks gaps")
+    expect_green("a comment rewritten in another language", _rewrite_comments)
     expect_red("no secret travels in the tree", edit("pipelines/README.md", "License:", "token ghp_" + "a" * 24 + "\nLicense:"), "secret")
-    print("the proof of the catalog laws:", "every defect was seen" if failures == 0 else f"{failures} defect(s) went unseen")
+    print("the proof of the catalog laws:", "every defect was seen and no reformat turned the tree red" if failures == 0 else f"{failures} defect(s) went unseen")
     return 0 if failures == 0 else 1
+
+
+def _empty_gap(root: Path) -> None:
+    file = root / "jobs/failure-handling.job.json"
+    job = json.loads(file.read_text(encoding="utf-8"))
+    job["gaps"] = [""]
+    file.write_text(json.dumps(job), encoding="utf-8")
+
+
+def _drop_gaps(root: Path) -> None:
+    file = root / "jobs/failure-handling.job.json"
+    job = json.loads(file.read_text(encoding="utf-8"))
+    del job["gaps"]
+    file.write_text(json.dumps(job), encoding="utf-8")
+
+
+def _rewrite_comments(root: Path) -> None:
+    script = root / "pipelines/failure-handling.pipeline.kts"
+    _, _, rest = script.read_text(encoding="utf-8").partition("\n")
+    script.write_text("// Limitación del producto (declarada, no simulada): reformateado.\n" + rest, encoding="utf-8")
+    fastapi = root / "pipelines/fastapi.pipeline.kts"
+    fastapi.write_text("// Product gap: a comment must not invent one here.\n" + fastapi.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def _blank_reason(root: Path) -> None:
