@@ -20,7 +20,7 @@
       "path": "pipelines/petclinic.pipeline.kts",
       "kind": "divergente",
       "reason": "harness env binding E2E_* and stable laboratory body; stages and Maven commands follow the lab canonical, values come from the harness",
-      "sha256": "d7594e320392683e08233bc4f77481776a5d44c11f834e12138b1c0589cd5734"
+      "sha256": "2f817e66734c184db4a048675a1f75c4dc9639fcf414d343678c926cc8e76997"
     },
     {
       "repo": "pipeline-kotlin",
