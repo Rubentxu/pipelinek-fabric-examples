@@ -28,7 +28,7 @@
       "path": "examples/ci-cd/petclinic/petclinic.pipeline.kts",
       "kind": "divergente",
       "reason": "template env binding LAB_DIR and APP_* declared in its README; stages and Maven commands follow the lab canonical",
-      "sha256": "53ca8d96656af1c86f5c1f02d00141dedd89aabbce784bd83f9535b2ed19aa43"
+      "sha256": "1eab64e44ad10df08ac0e429be622eb19077a1be67398e186abb5cd4e36e82c8"
     }
   ]
 }
