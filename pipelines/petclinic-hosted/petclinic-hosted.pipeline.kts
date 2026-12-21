@@ -26,12 +26,8 @@ pipeline {
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
                 mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
                 cd ejemplo-work/project
-                if ! ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 compile > ../compile.log 2>&1; then
-                  tail -60 ../compile.log
-                  exit 1
-                fi
+                ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 compile
                 echo compile=ok
-                grep -E "BUILD SUCCESS|Compiling [0-9]+ source" ../compile.log | tail -2
             """.trimIndent())
         }
         stage("unit-tests") {
@@ -43,11 +39,10 @@ pipeline {
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
                 mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
                 cd ejemplo-work/project
-                if ! ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false > ../unit.log 2>&1; then
-                  tail -60 ../unit.log
-                  exit 1
-                fi
-                line=${'$'}(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' ../unit.log | tail -1)
+                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
+                trap 'rm -f -- "${'$'}maven_log"' EXIT
+                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log")
+                line=${'$'}(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' "${'$'}maven_log" | tail -1)
                 if [ -z "${'$'}line" ]; then
                   echo "no se encontro la linea de resumen de tests en el log" >&2
                   exit 1
@@ -102,12 +97,8 @@ pipeline {
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
                 mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
                 cd ejemplo-work/project
-                if ! ./mvnw -B -ntp -Djava.io.tmpdir=${'$'}TMPDIR -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 package -DskipTests -Dspring-boot.repackage.skip=true > ../package.log 2>&1; then
-                  tail -60 ../package.log
-                  exit 1
-                fi
+                ./mvnw -B -ntp -Djava.io.tmpdir=${'$'}TMPDIR -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 package -DskipTests -Dspring-boot.repackage.skip=true
                 echo package=ok
-                grep -E "BUILD SUCCESS" ../package.log | tail -1
                 mkdir -p ../dist
                 cp target/*.jar ../dist/
                 cd ../dist

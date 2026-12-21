@@ -134,6 +134,52 @@ values, credentials or host paths.
 A timing/gates summary published by the local CI itself (dogfooding) is left as a later adoption in
 the repository that owns that CI; this example adds no pipeline for it.
 
+## Maven en directo en PetClinic y actualización de jobs (PKH-862)
+
+Quien abre la consola debe ver qué tarea y qué clase corren antes de que acabe el build. Por eso
+ninguna invocación Maven de `petclinic-maven` ni de `petclinic-hosted` redirige stdout+stderr a un
+fichero del workdir:
+
+| Necesita leer la salida después | Forma | Dónde |
+|---|---|---|
+| No | `./mvnw -B -ntp ...` directo (canales separados; `set -e` propaga el fallo) | lab: `validate`, `jacoco:report`, `verify`, CycloneDX; hosted: `compile`, `package` |
+| Sí (resumen o veredicto) | `(set -o pipefail; ./mvnw -B -ntp ... 2>&1 \| tee "$maven_log")` con `maven_log` de `mktemp` y `trap ... EXIT` | lab: `unit`, `integration`, `containers` (`summary.sh` y el grep de Docker leen `$maven_log`); hosted: `unit-tests` |
+
+Cada línea se ve una sola vez: en rojo ya no hay `tail -40`/`tail -60` del log (la salida completa
+ya pasó por consola); queda una línea, `Maven failed. See the preceding output.`, y el veredicto se
+conserva igual (marcador y replay en el lab; salida inmediata en hosted). Los XML de surefire se
+publican antes del veredicto como siempre, JaCoCo y el tratamiento de Docker opcional no cambian, y
+los `*.log` crudos ya no quedan en el workdir ni se archivan: el temporal de `tee` se borra al salir
+la etapa. `-ntp` suprime solo el progreso de transferencia; el formato de las líneas de resumen
+(`[INFO] Tests run: ...`, `unit-tests=...`) no cambia. Requiere un `sh` con `pipefail` (bash): en un
+agente cuyo `sh` no lo tenga, la subshell falla antes de correr Maven —etapa en rojo, nunca verde falso—.
+
+### Actualizar un job existente
+
+- **Job inline (hosted):** el script vive en la configuración del job. Sustituye el script entero
+  por el contenido de `pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts` en el commit nuevo
+  y guarda el job; no edites solo las líneas Maven sueltas.
+- **Job desde SCM o catálogo (lab):** el job se crea desde [`../jobs/petclinic-maven.job.json`](../jobs/petclinic-maven.job.json),
+  que apunta a `pipelines/petclinic-maven.pipeline.kts` y a su manifiesto. Actualizar es publicar
+  el commit nuevo en la rama o referencia que el job sigue, y reimportar el job desde el catálogo
+  si cambió su definición. Las copias derivadas divergentes de otros repos (`pipelinek-fabric-e2e`,
+  `pipeline-kotlin`) no se actualizan solas —`sync` nunca reescribe un cuerpo divergente—: hay que
+  portar el cambio allí y re-fijarlo en el pin (coordinado con PKH-848).
+
+### Comprobar la revisión efectiva del script
+
+1. **En el repo:** el `sha256` de `sha256sum pipelines/petclinic-maven.pipeline.kts` (y del hosted)
+   ha de coincidir con el fijado en `tools/petclinic-source.pin.json`, y
+   `python3 tools/check-petclinic-source.py` corrobora además que `examplesCommit` contiene
+   exactamente esos bytes (`git show`). Ese commit es la revisión efectiva fijada.
+2. **En el job:** la consola muestra Maven en directo —`[INFO] Running <Clase>` llega antes del
+   `BUILD ...` final— y, en rojo, la línea única `Maven failed. See the preceding output.` en vez
+   del volcado de cola. Si solo ves el resumen cuando el build termina, el job sigue con el script
+   anterior.
+3. **En PipelineK/Fabric:** `pipelinek inspect <runId>` lista los digests y la procedencia del
+   run; el digest del script ha de ser el sha256 del fichero esperado. Ojo: `source-commit=` en
+   `prepare`/`checkout` nombra el commit de PetClinic (el upstream), no la revisión del script.
+
 ## The catalog of example jobs (`jobs/`)
 
 Every pipeline in this directory has a job description in [`../jobs/`](../jobs/): one

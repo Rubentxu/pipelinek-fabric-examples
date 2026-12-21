@@ -162,10 +162,7 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
-                if ! ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" validate > "${'$'}PETCLINIC_WORK_DIR/quality.log" 2>&1; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/quality.log"
-                  exit 1
-                fi
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" validate
                 echo quality=ok
             """.trimIndent()))
         }
@@ -178,7 +175,9 @@ pipeline {
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"
                 # (1) The suite runs; surefire leaves its TEST-*.xml reports even when tests fail.
                 suite_status=0
-                ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false > "${'$'}PETCLINIC_WORK_DIR/unit.log" 2>&1 || suite_status=${'$'}?
+                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
+                trap 'rm -f -- "${'$'}maven_log"' EXIT
+                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || suite_status=${'$'}?
                 # (2) The real XML is staged before the verdict is read: publication first. The
                 # per-class surefire files are aggregated into the one report the stage declares,
                 # so any file surefire wrote — however named — is covered by the declaration.
@@ -199,7 +198,7 @@ pipeline {
                 # red suite still has its coverage report. The surefire verdict stays the judge:
                 # a report that cannot be rendered is said, not hidden, and never turns red green.
                 rm -rf "${'$'}workspace/jacoco-html/unit"
-                if ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" jacoco:report > "${'$'}PETCLINIC_WORK_DIR/jacoco-unit.log" 2>&1 \
+                if ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" jacoco:report \
                     && [ -f target/site/jacoco/index.html ]; then
                   mkdir -p "${'$'}workspace/jacoco-html"
                   cp -r target/site/jacoco "${'$'}workspace/jacoco-html/unit"
@@ -210,8 +209,8 @@ pipeline {
                 # (3) The verdict goes to a marker; the last step of the stage replays it.
                 verdict=${'$'}suite_status
                 if [ "${'$'}suite_status" != "0" ]; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/unit.log"
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}PETCLINIC_WORK_DIR/unit.log" 2>/dev/null); then
+                  echo "Maven failed. See the preceding output." >&2
+                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
                   if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
@@ -250,7 +249,9 @@ pipeline {
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"
                 suite_status=0
-                ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false > "${'$'}PETCLINIC_WORK_DIR/integration.log" 2>&1 || suite_status=${'$'}?
+                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
+                trap 'rm -f -- "${'$'}maven_log"' EXIT
+                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || suite_status=${'$'}?
                 for report in "${'$'}PETCLINIC_WORK_DIR/project"/target/surefire-reports/TEST-*.xml; do
                   if [ -f "${'$'}report" ]; then
                     cp "${'$'}report" "${'$'}PETCLINIC_WORK_DIR/reports/integration/"
@@ -266,8 +267,8 @@ pipeline {
                 echo junit-report=junit-reports/integration/junit.xml
                 verdict=${'$'}suite_status
                 if [ "${'$'}suite_status" != "0" ]; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/integration.log"
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}PETCLINIC_WORK_DIR/integration.log" 2>/dev/null); then
+                  echo "Maven failed. See the preceding output." >&2
+                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo integration-tests=${'$'}1 integration-failures=${'$'}2 integration-errors=${'$'}3 integration-skipped=${'$'}4
                   if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
@@ -304,7 +305,9 @@ pipeline {
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"
                 status=0
-                ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false > "${'$'}PETCLINIC_WORK_DIR/containers.log" 2>&1 || status=${'$'}?
+                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
+                trap 'rm -f -- "${'$'}maven_log"' EXIT
+                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || status=${'$'}?
                 # The real XML surefire wrote is staged before any verdict, green or red alike.
                 # With no container engine surefire may write nothing: the declared report then
                 # aggregates zero suites, and the replay below still says NOT_RUN with its reason.
@@ -322,15 +325,15 @@ pipeline {
                 } > "${'$'}workspace/junit-reports/containers/junit.xml"
                 echo junit-report=junit-reports/containers/junit.xml
                 verdict=0
-                if grep -q "Could not find a valid Docker environment" "${'$'}PETCLINIC_WORK_DIR/containers.log"; then
+                if grep -q "Could not find a valid Docker environment" "${'$'}maven_log"; then
                   suite=NOT_RUN
                   reason=no-container-engine
                 elif [ "${'$'}status" != "0" ]; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/containers.log"
+                  echo "Maven failed. See the preceding output." >&2
                   verdict=1
                   suite=FAILED
                   reason=suite-failed
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}PETCLINIC_WORK_DIR/containers.log" 2>/dev/null); then
+                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo containers-tests=${'$'}1 containers-failures=${'$'}2 containers-errors=${'$'}3 containers-skipped=${'$'}4
                   if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
@@ -375,14 +378,8 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
-                if ! ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" verify -Dtest="!MySqlIntegrationTests" -DfailIfNoTests=false > "${'$'}PETCLINIC_WORK_DIR/package.log" 2>&1; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/package.log"
-                  exit 1
-                fi
-                if ! ./mvnw -B -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom > "${'$'}PETCLINIC_WORK_DIR/sbom.log" 2>&1; then
-                  tail -40 "${'$'}PETCLINIC_WORK_DIR/sbom.log"
-                  exit 1
-                fi
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" verify -Dtest="!MySqlIntegrationTests" -DfailIfNoTests=false
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
                 test -f target/site/jacoco/jacoco.xml
                 test -f target/bom.json
                 ls -l target/*.jar
