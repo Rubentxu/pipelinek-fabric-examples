@@ -154,6 +154,39 @@ la etapa. `-ntp` suprime solo el progreso de transferencia; el formato de las l�
 (`[INFO] Tests run: ...`, `unit-tests=...`) no cambia. Requiere un `sh` con `pipefail` (bash): en un
 agente cuyo `sh` no lo tenga, la subshell falla antes de correr Maven —etapa en rojo, nunca verde falso—.
 
+### Cada suite cuenta solo sus XML (PKH-875)
+
+Surefire no limpia `target/surefire-reports` entre invocaciones: los `TEST-*.xml` de una
+suite quedaban en el proyecto y la suite siguiente los copiaba como suyos. En el testigo
+mínimo (1 + 2 + 1 clases) los informes copiados eran 1, 3 y 4 mientras los resúmenes
+decían 1, 2 y 1, y el `junit.xml` agregado de cada suite contenía los mismos duplicados:
+el resumen y lo entregado a Jenkins no contaban lo mismo. No se ha comprobado si algún
+lector de Jenkins descarta duplicados; la atribución se corrige en origen.
+
+Cada suite del laboratorio (`unit`, `integration`, `containers`) aísla su intento antes
+de lanzar Maven (paso 0 de su bloque): mueve —nunca borra— lo que una suite o un intento
+anterior dejó en `target/surefire-reports` y en los destinos `reports/<suite>` y
+`junit-reports/<suite>` a `$PETCLINIC_WORK_DIR/stale-reports/<suite>/attempt.XXXXXXXX`, y
+recrea los destinos vacíos. Solo lo que escribe esta ejecución se copia, se agrega en el
+`junit.xml` declarado y se publica; lo apartado queda inspeccionable y un reintento no
+mezcla ni pierde los informes del intento anterior. La etapa `artifacts` copia por suite
+solo los XML presentes: una suite sin informes (containers sin motor) deja su carpeta
+vacía en vez de fallar por el glob sin coincidir, que antes quedaba oculto por la mezcla.
+
+No cambia lo demás: el código de salida sigue yendo al marcador y la última etapa lo
+reproduce en rojo con el XML ya publicado, JaCoCo se sigue renderizando del
+`jacoco.exec` que la suite dejó, el resumen se sigue leyendo del log con `tee`/`pipefail`
+(ambos canales visibles una vez) y containers sin motor sigue diciendo `NOT_RUN` con su
+motivo. El ejemplo alojado no cambia: una sola suite escribe informes, el `checkout`
+borra el proyecto en cada corrida y `package` usa `-DskipTests`, así que no hay mezcla
+que corregir allí.
+
+La etapa `package` sigue corriendo `verify`, que repite las pruebas no MySQL: en el
+fixture mínimo son las 3 clases otra vez. Se conserva de momento —de `verify` salen el
+`jacoco.xml` de cobertura, el BOM y el JAR que las etapas siguientes consumen—; eliminar
+esa segunda pasada exige medirla en el POM real y revisar cobertura y empaquetado antes,
+y no es parte de esta corrección.
+
 ### Actualizar un job existente
 
 - **Job inline (hosted):** el script vive en la configuración del job. Sustituye el script entero

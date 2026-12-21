@@ -172,6 +172,25 @@ pipeline {
                 . ${shellQuoted("$workDir/env.sh")}
                 workspace="${'$'}PWD"
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
+                # (0) Isolate this attempt before Maven runs. Surefire does not clear
+                # target/surefire-reports between invocations, so the previous suite's
+                # TEST-*.xml would be copied below and counted as this suite's (the
+                # 1, 3, 4 reports for 1, 2, 1 tests). Move whatever an earlier suite
+                # or attempt left in the source directory or in the destinations —
+                # never delete it: it stays under stale-reports/ for inspection.
+                stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/unit"
+                mkdir -p "${'$'}stale_reports"
+                stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
+                if [ -d target/surefire-reports ]; then
+                  mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
+                fi
+                destination_index=0
+                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"; do
+                  destination_index=${'$'}((destination_index + 1))
+                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
+                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
+                  fi
+                done
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"
                 # (1) The suite runs; surefire leaves its TEST-*.xml reports even when tests fail.
                 suite_status=0
@@ -247,6 +266,22 @@ pipeline {
                 . ${shellQuoted("$workDir/env.sh")}
                 workspace="${'$'}PWD"
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
+                # (0) Isolate this attempt before Maven runs, as in the unit suite:
+                # move the previous suite's surefire reports aside — never delete
+                # them — so only this run's XML can be staged and counted here.
+                stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/integration"
+                mkdir -p "${'$'}stale_reports"
+                stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
+                if [ -d target/surefire-reports ]; then
+                  mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
+                fi
+                destination_index=0
+                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"; do
+                  destination_index=${'$'}((destination_index + 1))
+                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
+                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
+                  fi
+                done
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"
                 suite_status=0
                 maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
@@ -303,6 +338,23 @@ pipeline {
                 . ${shellQuoted("$workDir/env.sh")}
                 workspace="${'$'}PWD"
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
+                # (0) Isolate this attempt before Maven runs, as in the unit suite:
+                # move the previous suites' surefire reports aside — never delete
+                # them — so only this run's XML (possibly none, without a container
+                # engine) can be staged and counted here.
+                stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/containers"
+                mkdir -p "${'$'}stale_reports"
+                stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
+                if [ -d target/surefire-reports ]; then
+                  mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
+                fi
+                destination_index=0
+                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"; do
+                  destination_index=${'$'}((destination_index + 1))
+                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
+                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
+                  fi
+                done
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"
                 status=0
                 maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
@@ -419,7 +471,11 @@ pipeline {
                 cp "${'$'}PETCLINIC_WORK_DIR/project/target/bom.json" artifacts/bom.json
                 for suite in unit integration containers; do
                   mkdir -p "artifacts/surefire-reports/${'$'}suite"
-                  cp "${'$'}PETCLINIC_WORK_DIR/reports/${'$'}suite/"*.xml "artifacts/surefire-reports/${'$'}suite/"
+                  # A suite that wrote no XML (containers without an engine) copies
+                  # nothing here instead of failing on the unmatched glob.
+                  for report in "${'$'}PETCLINIC_WORK_DIR/reports/${'$'}suite/"*.xml; do
+                    [ -f "${'$'}report" ] && cp "${'$'}report" "artifacts/surefire-reports/${'$'}suite/"
+                  done
                 done
                 echo artifact-jacoco=${'$'}(sha256sum artifacts/jacoco.xml | cut -d' ' -f1)
                 echo artifact-sbom=${'$'}(sha256sum artifacts/bom.json | cut -d' ' -f1)
