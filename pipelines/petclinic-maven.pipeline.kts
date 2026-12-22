@@ -146,12 +146,12 @@ pipeline {
                 # The counts of a surefire log: the tests, the failures, the errors and the skipped.
                 # The totals line is the one without a time: the line of every class carries one.
                 log="${'$'}1"
-                line=${'$'}(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' "${'$'}log" | tail -1)
+                line=${'$'}(grep -E '^\[(INFO|WARNING|ERROR)\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' "${'$'}log" | tail -1)
                 if [ -z "${'$'}line" ]; then
                   echo "the log says nothing about the tests" >&2
                   exit 1
                 fi
-                echo "${'$'}line" | sed -E 's/^\[INFO\] Tests run: ([0-9]+), Failures: ([0-9]+), Errors: ([0-9]+), Skipped: ([0-9]+)${'$'}/\1 \2 \3 \4/'
+                echo "${'$'}line" | sed -E 's/^\[(INFO|WARNING|ERROR)\] Tests run: ([0-9]+), Failures: ([0-9]+), Errors: ([0-9]+), Skipped: ([0-9]+)${'$'}/\2 \3 \4 \5/'
                 HELPER
                 chmod +x "${'$'}PETCLINIC_WORK_DIR/summary.sh"
                 echo profile=${'$'}PETCLINIC_PROFILE publication=${'$'}PETCLINIC_PUBLISH
@@ -232,7 +232,7 @@ pipeline {
                 elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
+                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
                     verdict=1
                   fi
                 else
@@ -306,7 +306,7 @@ pipeline {
                 elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo integration-tests=${'$'}1 integration-failures=${'$'}2 integration-errors=${'$'}3 integration-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
+                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
                     verdict=1
                   fi
                 else
@@ -376,35 +376,65 @@ pipeline {
                   echo '</testsuites>'
                 } > "${'$'}workspace/junit-reports/containers/junit.xml"
                 echo junit-report=junit-reports/containers/junit.xml
+                # (3) The verdict comes from the XML this attempt staged above: a red
+                # report outranks a Docker phrase in the log. Without XML, only an
+                # accredited omission (the Docker phrase, or a summary that skipped
+                # every test) may skip; a green without evidence never passes. The
+                # Maven code, the report presence and the verdict are echoed apart.
                 verdict=0
-                if grep -q "Could not find a valid Docker environment" "${'$'}maven_log"; then
-                  suite=NOT_RUN
-                  reason=no-container-engine
-                elif [ "${'$'}status" != "0" ]; then
+                suite=FAILED
+                reason=no-xml-report
+                xml_present=no
+                xml_tests=0; xml_failures=0; xml_errors=0; xml_skipped=0
+                for report in "${'$'}PETCLINIC_WORK_DIR/reports/containers"/TEST-*.xml; do
+                  [ -f "${'$'}report" ] || continue
+                  xml_present=yes
+                  for attr in tests failures errors skipped; do
+                    value=${'$'}(sed -nE "s/.*<testsuite[^>]* ${'$'}attr=\"([0-9]+)\".*/\1/p" "${'$'}report" | head -1)
+                    case "${'$'}attr" in
+                      tests) xml_tests=${'$'}((xml_tests + ${'$'}{value:-0})) ;;
+                      failures) xml_failures=${'$'}((xml_failures + ${'$'}{value:-0})) ;;
+                      errors) xml_errors=${'$'}((xml_errors + ${'$'}{value:-0})) ;;
+                      skipped) xml_skipped=${'$'}((xml_skipped + ${'$'}{value:-0})) ;;
+                    esac
+                  done
+                done
+                docker_absent=no
+                grep -q "Could not find a valid Docker environment" "${'$'}maven_log" && docker_absent=yes
+                summary_line=${'$'}(grep -E '^\[(INFO|WARNING|ERROR)\] Tests run: ' "${'$'}maven_log" | tail -1)
+                if [ "${'$'}status" != "0" ]; then
                   echo "Maven failed. See the preceding output." >&2
-                  verdict=1
-                  suite=FAILED
-                  reason=suite-failed
+                  verdict=1; suite=FAILED
+                  if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; else reason=suite-failed; fi
+                elif [ "${'$'}xml_present" = yes ]; then
+                  echo containers-tests=${'$'}xml_tests containers-failures=${'$'}xml_failures containers-errors=${'$'}xml_errors containers-skipped=${'$'}xml_skipped
+                  if [ "${'$'}xml_failures" != "0" ] || [ "${'$'}xml_errors" != "0" ]; then
+                    verdict=1; suite=FAILED; reason=suite-failed
+                  elif [ "${'$'}xml_tests" = "0" ]; then
+                    verdict=1; suite=FAILED; reason=no-tests-in-report
+                  elif [ "${'$'}xml_skipped" = "${'$'}xml_tests" ]; then
+                    suite=NOT_RUN; reason=the-suite-skipped-its-tests
+                    if [ "${'$'}docker_absent" = yes ]; then reason=no-container-engine; fi
+                  else
+                    suite=RAN; reason=none
+                  fi
+                elif [ "${'$'}docker_absent" = yes ]; then
+                  suite=NOT_RUN; reason=no-container-engine
                 elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo containers-tests=${'$'}1 containers-failures=${'$'}2 containers-errors=${'$'}3 containers-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
-                    verdict=1
-                    suite=FAILED
-                    reason=suite-failed
-                  elif [ "${'$'}4" = "${'$'}1" ] && [ "${'$'}1" != "0" ]; then
-                    suite=NOT_RUN
-                    reason=the-suite-skipped-its-tests
+                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
+                    verdict=1; suite=FAILED; reason=suite-failed
+                  elif [ "${'$'}4" = "${'$'}1" ]; then
+                    suite=NOT_RUN; reason=the-suite-skipped-its-tests
                   else
-                    suite=RAN
-                    reason=none
+                    verdict=1; suite=FAILED; reason=no-xml-report
                   fi
                 else
-                  verdict=1
-                  suite=FAILED
-                  reason=no-summary-in-log
+                  verdict=1; suite=FAILED
+                  if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; fi
                 fi
-                echo containers-suite="${'$'}suite" containers-reason="${'$'}reason"
+                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-suite="${'$'}suite" containers-reason="${'$'}reason"
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/containers/verdict"
             """.trimIndent()))
             if (reasonToSkip("containers") == null) {

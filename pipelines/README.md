@@ -187,6 +187,20 @@ fixture mínimo son las 3 clases otra vez. Se conserva de momento —de `verify`
 esa segunda pasada exige medirla en el POM real y revisar cobertura y empaquetado antes,
 y no es parte de esta corrección.
 
+### El XML rojo manda sobre el aviso de Docker (PKH-925)
+
+La etapa `containers` decidía antes de mirar el resultado: si el log decía
+`Could not find a valid Docker environment`, la suite era `NOT_RUN` con salida 0
+aunque Maven hubiera salido 1 con un XML en rojo. Ahora el veredicto sale del
+XML archivado por intento: con fallo o error conserva `FAILED` y retorno
+distinto de cero aunque el log mencione Docker. Sin XML, solo una omisión
+acreditada (la frase de Docker sin fallo de Maven, o un resumen que omitió
+todos los tests, en nivel `INFO`, `WARNING` o `ERROR`) puede ser `NOT_RUN`;
+sin evidencia no hay verde (`FAILED` con su motivo) y ambos canales —el log
+de Maven y el `junit.xml` publicado— siguen visibles. La consola muestra por
+separado `containers-maven-status`, `containers-xml` y
+`containers-suite`/`containers-reason`.
+
 ### Actualizar un job existente
 
 - **Job inline (hosted):** el script vive en la configuración del job. Sustituye el script entero
