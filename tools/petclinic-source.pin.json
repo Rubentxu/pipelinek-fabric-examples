@@ -1,11 +1,11 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "b89fd1537decff0dd37f2b562593c2c17e32c88a",
+  "examplesCommit": "c1a431f73871cbb65777a74ffebbef8247b43456",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
       "role": "lab-canonical",
-      "sha256": "22acae26afa7c13af42cfa96e8be0d7ca1d97f7462f716754153fe4823c4fd2c"
+      "sha256": "d1ca5cf31c0d7e1adcee2580d334b8678a988d564aaee76965d7ed12c404a126"
     },
     {
       "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
