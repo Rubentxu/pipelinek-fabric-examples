@@ -376,28 +376,60 @@ pipeline {
                   echo '</testsuites>'
                 } > "${'$'}workspace/junit-reports/containers/junit.xml"
                 echo junit-report=junit-reports/containers/junit.xml
-                # (3) The verdict comes from the XML this attempt staged above: a red
-                # report outranks a Docker phrase in the log. Without XML, only an
-                # accredited omission (the Docker phrase, or a summary that skipped
-                # every test) may skip; a green without evidence never passes. The
-                # Maven code, the report presence and the verdict are echoed apart.
+                # (3) The verdict table of this suite (PKH-942; the single results
+                # table the canonical, motor and e2e recipes implement). First match
+                # wins:
+                #   1. Maven exit != 0 ..................... FAILED  suite-failed
+                #        (no-summary-in-log when the log holds no summary line)
+                #   2. XML present but unreadable .......... FAILED  unparseable-xml-report
+                #   3. Valid XML: failures/errors > 0 ...... FAILED  suite-failed
+                #        tests = 0 ......................... FAILED  no-tests-in-report
+                #        skipped = tests ................... NOT_RUN the-suite-skipped-its-tests
+                #        (no-container-engine when the Docker phrase is in the log)
+                #        otherwise ......................... RAN     none
+                #   4. No XML, summary present: failures/errors > 0 or tests = 0
+                #        .................................... FAILED  suite-failed
+                #        skipped = tests ................... NOT_RUN as row 3
+                #        otherwise (green without XML) ..... FAILED  no-xml-report
+                #   5. No XML, no summary, Docker phrase ... NOT_RUN no-container-engine
+                #   6. No XML, no summary, no phrase ....... FAILED  no-summary-in-log
+                # A red XML or a red summary outranks the Docker phrase (rows 3-4
+                # before row 5); an accredited omission (rows 3, 4, 5) is not a
+                # lack of evidence (rows 2, 6). The XML is read by structure
+                # (python3 standard library), so whitespace, line breaks,
+                # attribute order and quote style never change the state. Both
+                # channels stay visible: the Maven log above (stdout and stderr)
+                # and the junit.xml archived before this verdict. The Maven code,
+                # the report presence and validity and the verdict are echoed apart.
                 verdict=0
                 suite=FAILED
                 reason=no-xml-report
                 xml_present=no
+                xml_valid=yes
                 xml_tests=0; xml_failures=0; xml_errors=0; xml_skipped=0
                 for report in "${'$'}PETCLINIC_WORK_DIR/reports/containers"/TEST-*.xml; do
                   [ -f "${'$'}report" ] || continue
                   xml_present=yes
-                  for attr in tests failures errors skipped; do
-                    value=${'$'}(sed -nE "s/.*<testsuite[^>]* ${'$'}attr=\"([0-9]+)\".*/\1/p" "${'$'}report" | head -1)
-                    case "${'$'}attr" in
-                      tests) xml_tests=${'$'}((xml_tests + ${'$'}{value:-0})) ;;
-                      failures) xml_failures=${'$'}((xml_failures + ${'$'}{value:-0})) ;;
-                      errors) xml_errors=${'$'}((xml_errors + ${'$'}{value:-0})) ;;
-                      skipped) xml_skipped=${'$'}((xml_skipped + ${'$'}{value:-0})) ;;
-                    esac
-                  done
+                  if counts=${'$'}(python3 - "${'$'}report" <<'PY'
+                import sys
+                from xml.etree import ElementTree as ET
+                try:
+                    root = ET.parse(sys.argv[1]).getroot()
+                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                        raise ValueError('root is not testsuite: ' + root.tag)
+                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                except Exception as exc:
+                    print('unparseable surefire report ' + sys.argv[1] + ': ' + str(exc), file=sys.stderr)
+                    sys.exit(1)
+                print(*counts)
+                PY
+                  ); then
+                    set -- ${'$'}counts
+                    xml_tests=${'$'}((xml_tests + ${'$'}1)); xml_failures=${'$'}((xml_failures + ${'$'}2))
+                    xml_errors=${'$'}((xml_errors + ${'$'}3)); xml_skipped=${'$'}((xml_skipped + ${'$'}4))
+                  else
+                    xml_valid=no
+                  fi
                 done
                 docker_absent=no
                 grep -q "Could not find a valid Docker environment" "${'$'}maven_log" && docker_absent=yes
@@ -406,6 +438,8 @@ pipeline {
                   echo "Maven failed. See the preceding output." >&2
                   verdict=1; suite=FAILED
                   if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; else reason=suite-failed; fi
+                elif [ "${'$'}xml_present" = yes ] && [ "${'$'}xml_valid" = no ]; then
+                  verdict=1; suite=FAILED; reason=unparseable-xml-report
                 elif [ "${'$'}xml_present" = yes ]; then
                   echo containers-tests=${'$'}xml_tests containers-failures=${'$'}xml_failures containers-errors=${'$'}xml_errors containers-skipped=${'$'}xml_skipped
                   if [ "${'$'}xml_failures" != "0" ] || [ "${'$'}xml_errors" != "0" ]; then
@@ -418,8 +452,6 @@ pipeline {
                   else
                     suite=RAN; reason=none
                   fi
-                elif [ "${'$'}docker_absent" = yes ]; then
-                  suite=NOT_RUN; reason=no-container-engine
                 elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
                   set -- ${'$'}summary
                   echo containers-tests=${'$'}1 containers-failures=${'$'}2 containers-errors=${'$'}3 containers-skipped=${'$'}4
@@ -427,14 +459,17 @@ pipeline {
                     verdict=1; suite=FAILED; reason=suite-failed
                   elif [ "${'$'}4" = "${'$'}1" ]; then
                     suite=NOT_RUN; reason=the-suite-skipped-its-tests
+                    if [ "${'$'}docker_absent" = yes ]; then reason=no-container-engine; fi
                   else
                     verdict=1; suite=FAILED; reason=no-xml-report
                   fi
+                elif [ "${'$'}docker_absent" = yes ]; then
+                  suite=NOT_RUN; reason=no-container-engine
                 else
                   verdict=1; suite=FAILED
                   if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; fi
                 fi
-                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-suite="${'$'}suite" containers-reason="${'$'}reason"
+                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-xml-valid=${'$'}xml_valid containers-suite="${'$'}suite" containers-reason="${'$'}reason"
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/containers/verdict"
             """.trimIndent()))
             if (reasonToSkip("containers") == null) {
