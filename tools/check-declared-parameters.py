@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """La declaracion de parametros de los pipelines canonicos, comprobada.
 
-Los cuatro pipelines canonicos declaran en el DSL los parametros que aceptan: el
+Los pipelines canonicos declaran en el DSL los parametros que aceptan: el
 nombre, el tipo y, para el perfil, el conjunto cerrado. El manifiesto hermano
 conserva los defaults del despliegue y el entorno fijo; la declaracion es el
 contrato, y el manifiesto no es una segunda declaracion.
@@ -55,7 +55,7 @@ import textwrap
 from pathlib import Path
 
 # Los pipelines que declaran sus parametros, y el prefijo de sus nombres.
-CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript")
+CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript", "axum-chat")
 
 # Los valores privados de la app de fastapi: nunca un parametro del job ni una
 # linea de env.sh. developer/real-ci los enlazan desde el store solo en las

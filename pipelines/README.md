@@ -361,6 +361,73 @@ this repository therefore run with an engine built from `main`:
 ```bash
 PIPELINEK_BIN=<engine>/bin/pipelinek tools/validate-pipelines.sh
 ```
+
+## Rust (`axum-chat`, PKH-977): Cargo sobre el worker universal, carril vivo NOT_RUN
+
+Referencia canónica Rust: el workspace de ejemplos de **tokio-rs/axum**, fijado en
+`bfa66864176ffc03e508d8a8afd33c2e626ac38d` (`RS_SOURCE_COMMIT` en el manifiesto, misma
+revisión en la anotación `upstream-commit`), **licencia MIT** verificada en ese commit
+(`LICENSE`: «MIT License», `license = "MIT"` en `axum/Cargo.toml`). El ejemplo `chat` no
+tiene ningún test en esa revisión, así que el pipeline corre el crate
+`example-compression` (directorio `examples/compression`, ocho `#[tokio::test]` reales en
+`src/tests.rs`) en el workspace `examples`, siempre con `--locked` contra su
+`Cargo.lock` fijado: nada se resuelve contra lo que crates.io sirva hoy y el upstream no
+se modifica para pasar nada. Requisitos del upstream: `rust-version = "1.85"` (workspace
+raíz) y `"1.75"` (workspace de ejemplos); el pin `RS_TOOLCHAIN: "1.99.0"` los cubre y es
+la toolchain con la que la referencia quedó fijada (un desacuerdo se anuncia como
+`toolchain-warning`, no se maquilla). Comandos naturales, sin envoltorios: `cargo build`,
+`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`, `cargo build --release`;
+el binario de release se empaqueta con el `Cargo.lock` como procedencia. **Informes:**
+Cargo no escribe JUnit por sí mismo y aquí no se convierte artificialmente a JUnit: la
+ausencia es explícita; la evidencia nativa es el log de `cargo test` archivado como
+artefacto (`artifacts/cargo-test.log`) y los totales sumados de sus líneas
+`test result: ok. N passed; M failed; K ignored;` (una por binario de pruebas más los
+doc-tests). Los perfiles son los tres del laboratorio: `quick` (build+test),
+`developer` (+clippy+fmt) y `real-ci` (release, containers, package, publish, manifests,
+deliver; publicación solo con `RS_PUBLISH=true`).
+
+**Carril vivo: `NOT_RUN` con causa exacta (PKH-970/PKH-982).** La toolchain Rust
+**no está en el catálogo de tooling de Fabric hoy**: `worker/process/tooling/tools-catalogue.json`
+en `PipelinekFabric@origin/main` trae recetas para go 1.27.4, node 22.23.5,
+java temurin-17.0.21.1+2, python 3.14.11, uv 0.9.30, crane 0.22.1 y kubectl 1.34.0 —ninguna
+para rust/cargo—. Por el contrato del worker universal (PKH-970) no se crea una imagen
+especializada `worker-rust` ni un provisioner paralelo: hasta que **PKH-982** catalogue
+Rust por identidad, la referencia queda validada estáticamente (compilación del DSL,
+`tools/catalog.py check`, `tools/check-declared-parameters.py`, pin canónico
+`tools/canonical-catalog.pin.json` y pin upstream `tools/check-pins.py axum-chat`) y en
+un worker base sin cargo las etapas de Cargo dicen honestamente
+`NOT_RUN reason=cargo-not-installed`. El desbloqueo no pide tocar el cuerpo: catalogar
+la receta, publicar el árbol y correr este mismo pipeline sobre la imagen base única
+(el mismo digest de worker que Maven en plataforma compatible) fijando el pin de la
+toolchain en el run.
+
+**Guía breve de adopción y ejercicio formativo** (el mismo pipeline, sin copiarlo):
+
+1. Fija tu revisión y hash en tu pin (`examplesCommit` + sha256 de
+   `tools/canonical-catalog.pin.json`) y no edites el cuerpo; lo que cambia en tu
+   despliegue son los valores del manifiesto/`--param`, nunca el script.
+2. Corre en local con el motor de `main` y una toolchain Rust ≥1.85 en el `PATH`
+   (red a github.com y crates.io para el primer `prepare`):
+
+   ```bash
+   export RS_PROFILE=quick RS_WORK_DIR=$PWD/rust-work RS_PUBLISH=false \
+          RS_REGISTRY_INSECURE=false RS_IMAGE_REPOSITORY=axum-example-compression \
+          RS_SOURCE_URL=https://github.com/tokio-rs/axum.git \
+          RS_SOURCE_COMMIT=bfa66864176ffc03e508d8a8afd33c2e626ac38d \
+          RS_WORKSPACE_DIR=examples RS_CRATE=example-compression RS_TOOLCHAIN=1.99.0 \
+          RS_APP_PORT=3000 RS_STAGING_SERVICE=axum-staging
+   PIPELINEK_BIN=<engine>/bin/pipelinek pipelinek run --db run.db --control-root ctl \
+     pipelines/axum-chat.pipeline.kts
+   ```
+
+   Esperado en verde: `source-commit=bfa6686…`, `build=ok`,
+   `test-passed=8 test-failed=0 test-ignored=0` (los ocho `#[tokio::test]` del crate;
+   el `Cargo.lock` y el log de la suite se archivan como artefactos en `real-ci`).
+3. Ejercicio: repite con `RS_PROFILE=developer` y observa `lint=ok`/`format=ok`; después
+   retira `cargo` del `PATH` y comprueba que `build`/`test` dicen
+   `NOT_RUN reason=cargo-not-installed` sin fingir un verde —esa es la frontera que
+   PKH-982 debe cerrar catalogando la toolchain, no un defecto del pipeline—.
+
 ## Toolchain por identidad y entorno reutilizable por referencia (`toolchain-environment`)
 
 Enseña a correr con una herramienta que la imagen base no trae **sin construir una imagen por

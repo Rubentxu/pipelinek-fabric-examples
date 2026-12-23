@@ -9,6 +9,7 @@ metadata:
     upstream-commit: bfa66864176ffc03e508d8a8afd33c2e626ac38d
     license: MIT (verified on the pinned commit of tokio-rs/axum)
     selection: the chat example has no test at the pinned commit; example-compression holds eight real #[tokio::test] tests in the examples workspace
+    toolchain: Rust 1.99.0 (RS_TOOLCHAIN) is not in the Fabric tools catalogue today (worker/process/tooling/tools-catalogue.json carries go, node, java, python, uv, crane, kubectl only), so the live lane is NOT_RUN until PKH-982 catalogues it; no specialized worker-rust image is created (PKH-970 contract)
 spec:
   requirements:
     cpu: 2.0

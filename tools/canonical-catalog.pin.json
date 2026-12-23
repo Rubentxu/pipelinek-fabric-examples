@@ -7,15 +7,15 @@
       "key": "axum-chat",
       "pipeline": {
         "path": "pipelines/axum-chat.pipeline.kts",
-        "sha256": "9abab6110d099685264a87027ca54c5980cbb421d2aa82745b95f5fa10c43185"
+        "sha256": "00cb7dee81f3c98fe5ab4f92f65efe51f3ee10aebb41403ca328eadd6b4af2eb"
       },
       "manifest": {
         "path": "pipelines/axum-chat.pipeline.yaml",
-        "sha256": "90e06923a01cf0371c8b9b19698c35263a634ec5e3ec391d7cf2c992d24f1122"
+        "sha256": "9e48f0e4b3a918352194e464fd7edec7aca033c71333886ca439a70be93b4ae8"
       },
       "job": {
         "path": "jobs/axum-chat.job.json",
-        "sha256": "56033cbcd0a1e5b198f7c071e754120f4f6867c12c518edd89feed8d31988df8"
+        "sha256": "10cba48184a68a4bf787fabdf264d82b502e50729a07605092d4ed383490882e"
       }
     },
     {

@@ -6,10 +6,10 @@
   "pipeline": "pipelines/axum-chat.pipeline.kts",
   "manifest": "pipelines/axum-chat.pipeline.yaml",
   "defaultProfile": "quick",
-  "demonstrates": "A Rust web example end to end: cargo build and test, clippy and rustfmt in developer, image in real-ci.",
+  "demonstrates": "A Rust web example end to end on the universal worker contract: the parameters it accepts are declared in the DSL (choice profile, boolean publication switches, strings; the manifest carries only the deployment defaults), cargo build and test with --locked against the pinned Cargo.lock, clippy and rustfmt in developer, release binary, package and image in real-ci. Cargo writes no JUnit report of its own, so none is published or converted: the native cargo test log is archived as evidence and its totals are summed from the test result lines. The Rust 1.99.0 toolchain must arrive by identity through the Fabric tools catalogue (Environment), on the same single base worker image as Maven; that recipe does not exist yet (see tour), so no specialized worker-rust image is created.",
   "needs": [
     "network to github.com and crates.io",
-    "a Rust toolchain template",
+    "a Rust 1.99.0 toolchain (cargo, rustc, clippy, rustfmt) activated by identity through the Fabric tools catalogue on the base worker image; the catalogue at worker/process/tooling/tools-catalogue.json carries go, node, java, python, uv, crane and kubectl only, so this recipe is absent today and its extension belongs to PKH-982",
     "real-ci with publication: a registry"
   ],
   "duration": {
@@ -19,7 +19,7 @@
   "expect": "success",
   "tour": {
     "status": "NOT_RUN",
-    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a Rust toolchain and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+    "reason": "NOT_RUN (PKH-977): the Rust 1.99.0 toolchain is not catalogued in Fabric today — worker/process/tooling/tools-catalogue.json (origin/main) carries recipes for go 1.27.4, node 22.23.5, java temurin-17.0.21.1+2, python 3.14.11, uv 0.9.30, crane 0.22.1 and kubectl 1.34.0, and no rust/cargo recipe; per the PKH-970 universal-worker contract no specialized worker-rust image or parallel provisioner is created here, so the live lane on hodei-lab is declared NOT_RUN with this cause and the reference is validated statically only (compile, catalog, declared-parameters, canonical pin, upstream pin). Unblock: PKH-982 catalogues Rust by identity in tools-catalogue.json, publishes the tree, and this same pipeline then runs on the single base worker image (the same worker digest as Maven on a compatible platform) with no body change beyond the pin"
   },
   "gaps": []
 }
