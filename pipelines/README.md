@@ -267,6 +267,68 @@ presente. La consola muestra por separado `containers-maven-status`,
    run; el digest del script ha de ser el sha256 del fichero esperado. Ojo: `source-commit=` en
    `prepare`/`checkout` nombra el commit de PetClinic (el upstream), no la revisión del script.
 
+## Patrones empresariales: Maven en directo e informes nativos (PKH-980)
+
+Los seis patrones de empresa (`matrix-jdk`, `pr-multibranch`, `scoped-credentials`,
+`promotion-input`, `release-sbom`, `iac-plan-apply`) siguen el mismo trato que la canónica
+de PetClinic: quien abre la consola ve la tarea correr mientras corre, y el veredicto lo
+rinde la publicación nativa sobre los informes reales, nunca un conteo hecho en el shell.
+
+**Redirecciones retiradas (ocho de Maven).** Cada invocación `./mvnw` de test y de `package`
+en `matrix-jdk` (celda y package), `pr-multibranch` (suite y package), `scoped-credentials`
+(unit y package) y `promotion-input` (unit y package) redirigía stdout+stderr a un `.log`
+del workdir y lo releía después. Ahora corren en directo con `-B -ntp` —canales separados,
+`set -eu` propaga el fallo—, solo ecanean el estado de salida, y la etapa publica con
+`publishJUnitReports(..., failOnFailure = true)` sobre los `TEST-*.xml` de surefire que la
+suite escribió. Con las redirecciones cae el parseo textual que las alimentaba: el `grep`
+de la línea `[INFO] Tests run:` con su guarda de cero tests (matriz y PR), la agregación
+`sed` de los XML por clase a un `junit.xml`, los ficheros `verdict`/`totals` y su replay, y
+los `tail -40`/`tail -30` del log en rojo (la salida completa ya pasó por consola). En la
+matriz una sola publicación sobre `cell-*/target/surefire-reports/TEST-*.xml` captura los
+informes de todas las celdas antes de fallar —una celda roja no oculta los de las demás— y
+un guardo posterior comprueba en el sistema de ficheros que cada celda escribió informes;
+el informe de la matriz cuenta informes por celda sin leer ningún log. En `release-sbom` la
+etapa `sbom` ecanea tamaño y sha256 del documento generado en vez de contar componentes con
+`grep` sobre su JSON.
+
+**Redirecciones que se quedan, y por qué.** Producen datos, no esconden salida: `env.sh` y
+los manifiestos por heredoc, `changed-files.txt` del PR, `matrix-report.md`, `version` y
+`CHANGELOG.md` de la release, `requirements.lock.txt` (salida del export) y `sbom.cdx.json`
+(salida declarada de cyclonedx) de la release, `plan.txt`/`plan.json` de IaC (el texto del
+plan que el aprobador lee y `archive` guarda; justificado también en el código) y los
+`SHA256SUMS`. Las sondas `command -v … >/dev/null` y los guardes `docker info >/dev/null`
+descartan salida por diseño. En `release-sbom` los `uv … > *.log` con `tail` en rojo se
+quedan como en la canónica `fastapi`: el veredicto es la salida de pytest y su `junit.xml`
+nativo, y el tail es solo el diagnóstico del fallo. Dos lecturas de datos primarios se
+quedan como excepción declarada, sin paso nativo que las sustituya: la política de IaC lee
+las acciones del `plan.json` con `grep` (un plan que destruye se niega) y la versión de la
+release se lee de `pyproject.toml` con `sed`; ambas deciden sobre datos de entrada, no
+sobre la salida de una herramienta.
+
+**Asignación patrón → aplicación.** Cada patrón corre sobre la aplicación que le da valor
+real, sin reutilizar PetClinic por comodidad: `matrix-jdk`, `pr-multibranch`,
+`scoped-credentials` y `promotion-input` sobre spring-petclinic (el patrón es Java/Maven);
+`release-sbom` sobre full-stack-fastapi-template (rueda Python y SBOM desde el lock);
+`iac-plan-apply` sobre la réplica mínima que el propio pipeline escribe (`terraform_data`),
+sin proveedor ni nube. Los ámbitos no cambian con este trato: `env.sh` lleva solo las
+variables del manifiesto, ninguna credencial; cada secreto se enlaza solo en la etapa que
+lo consume (`pr-status-token` en `status`; token demo y login en `bind-check`/`push`, con
+la contraseña a crane por stdin; `promo-kubeconfig` en los despliegues; credenciales git
+solo en `tag`). Todo destino (registro, namespace, remoto, API) sigue vacío por defecto y
+todo interruptor en `false`, como exige `catalog.py check`.
+
+**Despliegue y promoción.** Sin cambios de comportamiento: imagen siempre por digest con
+readiness comprobado (`rollout status` + réplicas), namespaces efímeros borrados por trap
+salga como salga la corrida, producción solo tras la segunda aprobación con
+`PROMO_PROD=true` y namespace declarado existente, `apply` de IaC solo del `plan.tfplan`
+guardado tras aprobación y con `IAC_APPLY=true`. Ninguna etapa declara un éxito que no
+haya comprobado: lo no ejecutado dice `NOT_RUN` con su motivo. Los carriles vivos de los
+seis siguen `NOT_RUN` en la visita (`jobs/*.job.json`): exigen JDK/git/uv/terraform,
+registro o clúster y, en promoción e IaC, una persona que apruebe — no se ha ejecutado
+ningún carril real-ci en esta normalización. Los hashes de los seis cuerpos en
+`tools/canonical-catalog.pin.json` quedan pendientes de re-sellado por el pinworker tras
+integrar; `tools/petclinic-source.pin.json` no se toca.
+
 ## The catalog of example jobs (`jobs/`)
 
 Every pipeline in this directory has a job description in [`../jobs/`](../jobs/): one
