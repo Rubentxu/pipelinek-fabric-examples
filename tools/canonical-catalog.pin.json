@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.canonical-catalog/1",
-  "examplesCommit": "79623b181b06e1b454da23e970be5eb1dfdc3e1e",
+  "examplesCommit": "b8fd19be64b25efb4c83adbf3aad012b4075e6ff",
   "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
   "canonicalCases": [
     {
@@ -124,11 +124,11 @@
       "key": "petclinic-hosted",
       "pipeline": {
         "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
-        "sha256": "9f7193541d59bc4344e10e00c66ba4939a0dfa62a41a8aaeaf35bc624bd376dc"
+        "sha256": "8c83383ca341102caa3583b2b51d21ac2d6ff708bbd84877bf8fab0051b7572e"
       },
       "manifest": {
         "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.yaml",
-        "sha256": "2497d925536b27950b1b91ae170680bd7734dcaa310793b33d225646528615e2"
+        "sha256": "c09d4362cb7aa46ee07e93c5676a9e7485054775d11b7ad9fdb57bb32e297a08"
       },
       "job": null
     },
@@ -136,11 +136,11 @@
       "key": "petclinic-maven",
       "pipeline": {
         "path": "pipelines/petclinic-maven.pipeline.kts",
-        "sha256": "da989048950b3f04f22014c92785b388a9e2c7f514ef0f2af9e0da8a283e572a"
+        "sha256": "15bef4de8438b473514aac55a3f87fc03030824c619db273dca75a60e0dc7c55"
       },
       "manifest": {
         "path": "pipelines/petclinic-maven.pipeline.yaml",
-        "sha256": "d9cf26e28650abfb1ec310a5d65f631cd80481a180a59b0c0039472cb493ef35"
+        "sha256": "b4b1918949266a5bc0d0ca21e76c71913d75b9da3dd524462ff4ef699a44565a"
       },
       "job": {
         "path": "jobs/petclinic-maven.job.json",

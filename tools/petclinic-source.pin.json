@@ -1,16 +1,16 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "79623b181b06e1b454da23e970be5eb1dfdc3e1e",
+  "examplesCommit": "b8fd19be64b25efb4c83adbf3aad012b4075e6ff",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
       "role": "lab-canonical",
-      "sha256": "da989048950b3f04f22014c92785b388a9e2c7f514ef0f2af9e0da8a283e572a"
+      "sha256": "15bef4de8438b473514aac55a3f87fc03030824c619db273dca75a60e0dc7c55"
     },
     {
       "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
       "role": "hosted-canonical",
-      "sha256": "9f7193541d59bc4344e10e00c66ba4939a0dfa62a41a8aaeaf35bc624bd376dc"
+      "sha256": "8c83383ca341102caa3583b2b51d21ac2d6ff708bbd84877bf8fab0051b7572e"
     }
   ],
   "derived": [
