@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.canonical-catalog/1",
-  "examplesCommit": "d02245149c65e9a4a31f44fbc22d12dcf1f5eadb",
+  "examplesCommit": "6e2ec396ac11326aa63db5a740cd81e6e4518790",
   "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
   "canonicalCases": [
     {
@@ -67,7 +67,7 @@
       "key": "iac-plan-apply",
       "pipeline": {
         "path": "pipelines/iac-plan-apply.pipeline.kts",
-        "sha256": "737d96587194fe361b4f7c2d2c56828d6f6049d4d879a16828ccfc800229fe0c"
+        "sha256": "f7eb47d2b2e4f3557115aa86872ef6eef5edaf72048ad3477287bde4b28f9aaf"
       },
       "manifest": {
         "path": "pipelines/iac-plan-apply.pipeline.yaml",
@@ -94,7 +94,7 @@
       "key": "matrix-jdk",
       "pipeline": {
         "path": "pipelines/matrix-jdk.pipeline.kts",
-        "sha256": "1e84be83bb109754c0461c25ffea8b2149456be76d44dad6823f4020cb9db2b8"
+        "sha256": "d6571a0f136b39c26f3b9c452b703e04c127ee887a22b0050b22985e5e9ef1bf"
       },
       "manifest": {
         "path": "pipelines/matrix-jdk.pipeline.yaml",
@@ -151,7 +151,7 @@
       "key": "pr-multibranch",
       "pipeline": {
         "path": "pipelines/pr-multibranch.pipeline.kts",
-        "sha256": "1a294c6324a5a24f4a7fccf0076f4985f12e7327a1adf76d463029426eeefe52"
+        "sha256": "4afa754f701bea8e992d229dba3b1aa24fb61a1b7458eda5704bbdf71a5572a5"
       },
       "manifest": {
         "path": "pipelines/pr-multibranch.pipeline.yaml",
@@ -181,7 +181,7 @@
       "key": "promotion-input",
       "pipeline": {
         "path": "pipelines/promotion-input.pipeline.kts",
-        "sha256": "407d5a248ff52599e241e2c8952add5c39b69787fa09c845e18bd58097a66cac"
+        "sha256": "ae5fd6cbf77e32bf640ec07e4f9739781cabd5e3a6bde7a95e4a2af85236d67c"
       },
       "manifest": {
         "path": "pipelines/promotion-input.pipeline.yaml",
@@ -196,7 +196,7 @@
       "key": "release-sbom",
       "pipeline": {
         "path": "pipelines/release-sbom.pipeline.kts",
-        "sha256": "ae1f2188834aadad96dfd077b20b7b8b503b48ec8721d1f96c91ec849809ba57"
+        "sha256": "c9528e6cbd3f638878ec71944a729149a1c9ad4b6baa10cb977efd528468d09b"
       },
       "manifest": {
         "path": "pipelines/release-sbom.pipeline.yaml",
@@ -211,7 +211,7 @@
       "key": "scoped-credentials",
       "pipeline": {
         "path": "pipelines/scoped-credentials.pipeline.kts",
-        "sha256": "26e697634292abd4a3b1aea257a71c28bd91e261eb24f46764e1c74ea894f099"
+        "sha256": "5f6269a9f3f6efcfdcbb37ce367766a6b9bc3e4f08f864e9e795d4aab61d2851"
       },
       "manifest": {
         "path": "pipelines/scoped-credentials.pipeline.yaml",
