@@ -239,6 +239,8 @@ nothing that publishes, deploys, applies or reports unless declared, every desti
 reason for every `NOT_RUN`, each product gap listed once in the job manifest, no secret);
 `python3 tools/catalog.py self-test` plants a defect for each law and demands the check says it.
 
+**Canonical catalog pin (PKH-958).** [`../tools/canonical-catalog.pin.json`](../tools/canonical-catalog.pin.json) is the registry that gives every real case exactly one identified source: the 17 cases of this repository with the sha256 of each pipeline, manifest and job at the pinned `examplesCommit`, the declared derived copies in sibling clones (today: the byte-identical Fabric test manifest), and the 43 harness↔engine cases whose source is the release harness and whose product copy is generated. `python3 tools/check-canonical-catalog.py check` verifies every record (an absent sibling clone is a `SKIP`, never a silent pass); `tools/validate-pipelines.sh` runs it. How a consumer fixes revision and hash without editing any body, and why the repository keeps its name, is decided in [`../docs/canonical-catalog.md`](../docs/canonical-catalog.md). The PetClinic `.kts` derived copies stay pinned in `tools/petclinic-source.pin.json`, as PKH-947 left them.
+
 The six canonical pipelines (`petclinic-maven`, `fastapi`, `productcatalog-go`, `typescript`,
 `axum-chat`, `eshop-dotnet`) are the per-language references. The nine below are the pipelines a
 team knows from Jenkins, each over a real public project (spring-petclinic, or the backend of

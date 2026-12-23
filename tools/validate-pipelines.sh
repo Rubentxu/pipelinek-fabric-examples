@@ -16,6 +16,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python3 -I "$ROOT/tools/check-petclinic-source.py"
+python3 -I "$ROOT/tools/check-canonical-catalog.py" check
 python3 -I "$ROOT/tools/toolchain-pins.py" check
 python3 -I "$ROOT/tools/check-declared-parameters.py" check
 PIPELINEK="${PIPELINEK_BIN:-pipelinek}"

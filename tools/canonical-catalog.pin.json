@@ -1,0 +1,969 @@
+{
+  "schema": "pipelinek.canonical-catalog/1",
+  "examplesCommit": "67e3ee05408bb295edfc9a26180b7ddcb83ed462",
+  "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
+  "canonicalCases": [
+    {
+      "key": "axum-chat",
+      "pipeline": {
+        "path": "pipelines/axum-chat.pipeline.kts",
+        "sha256": "423ea803936ae5f37dbf21dabb962e75fa683ee85028b0fe7d0ab862f2fc8967"
+      },
+      "manifest": {
+        "path": "pipelines/axum-chat.pipeline.yaml",
+        "sha256": "90e06923a01cf0371c8b9b19698c35263a634ec5e3ec391d7cf2c992d24f1122"
+      },
+      "job": {
+        "path": "jobs/axum-chat.job.json",
+        "sha256": "56033cbcd0a1e5b198f7c071e754120f4f6867c12c518edd89feed8d31988df8"
+      }
+    },
+    {
+      "key": "eshop-dotnet",
+      "pipeline": {
+        "path": "pipelines/eshop-dotnet.pipeline.kts",
+        "sha256": "62ddcc744a594d1f52c06e62aee7cc6272e751f4e61fb985bbffcfcd8e486e39"
+      },
+      "manifest": {
+        "path": "pipelines/eshop-dotnet.pipeline.yaml",
+        "sha256": "a320ef5889ddc5fffeeeab9163557fab06513e94cf873c129a2d5393cd9ace5f"
+      },
+      "job": {
+        "path": "jobs/eshop-dotnet.job.json",
+        "sha256": "844122ad762e8c22a30215ec1200cbbfa76ddbd9aaaaa46f50f3b9c735966172"
+      }
+    },
+    {
+      "key": "failure-handling",
+      "pipeline": {
+        "path": "pipelines/failure-handling.pipeline.kts",
+        "sha256": "88589f1b7a4d1b03f62eec0047d89da22855aa0992311cb04ee7dec6f377df0e"
+      },
+      "manifest": {
+        "path": "pipelines/failure-handling.pipeline.yaml",
+        "sha256": "02696c724f222b549afdd996d0b473e1eff3580885e5666e877908436b66fcdf"
+      },
+      "job": {
+        "path": "jobs/failure-handling.job.json",
+        "sha256": "3d2f759c710d62114f6f25dcac2bd1f62217590adf4138d0f9d20092c495fe4e"
+      }
+    },
+    {
+      "key": "fastapi",
+      "pipeline": {
+        "path": "pipelines/fastapi.pipeline.kts",
+        "sha256": "1acd2ec22a89f0c3543ef176f6d023cb9855084315ae6ad4c20727cb5eb5c67a"
+      },
+      "manifest": {
+        "path": "pipelines/fastapi.pipeline.yaml",
+        "sha256": "1d17b5044c7b640c1f985e5b9de259c0f728c7438ca064343d2b48a9d687c475"
+      },
+      "job": {
+        "path": "jobs/fastapi.job.json",
+        "sha256": "5f34dd62e773b497e818fb2a739adb9a39d2c82ba49f5587946cc44787c34847"
+      }
+    },
+    {
+      "key": "iac-plan-apply",
+      "pipeline": {
+        "path": "pipelines/iac-plan-apply.pipeline.kts",
+        "sha256": "737d96587194fe361b4f7c2d2c56828d6f6049d4d879a16828ccfc800229fe0c"
+      },
+      "manifest": {
+        "path": "pipelines/iac-plan-apply.pipeline.yaml",
+        "sha256": "16d302bc4f1f6047ecf9ea97cfc7230c51bfd49cbaae0f71bce5d290e7af7882"
+      },
+      "job": {
+        "path": "jobs/iac-plan-apply.job.json",
+        "sha256": "d5d461c6c8d8624805741d6502be4447ff4c8873b03377f9bf24474068e609c0"
+      }
+    },
+    {
+      "key": "maquinaria-hosted",
+      "pipeline": {
+        "path": "pipelines/maquinaria-hosted/maquinaria-hosted.pipeline.kts",
+        "sha256": "175bdf193a8e2e56f1c4153e6594be946fbf1d52a49037b35973a2aeeb12263f"
+      },
+      "manifest": {
+        "path": "pipelines/maquinaria-hosted/maquinaria-hosted.pipeline.yaml",
+        "sha256": "55535c44a7002752a8a946af502e45de7ee15438798647911d7e885d27a48a50"
+      },
+      "job": null
+    },
+    {
+      "key": "matrix-jdk",
+      "pipeline": {
+        "path": "pipelines/matrix-jdk.pipeline.kts",
+        "sha256": "7e0e4132b100893559a53acdf3cd636b5974137f6e1bb3c4a16e48bae9ad7919"
+      },
+      "manifest": {
+        "path": "pipelines/matrix-jdk.pipeline.yaml",
+        "sha256": "bdeec1886d892e7f52221b05849206992b245b7444b9b9edd5e254d6ef202f7a"
+      },
+      "job": {
+        "path": "jobs/matrix-jdk.job.json",
+        "sha256": "4279ebfedb553cdd7444e063c16ae76f062f0403dcf83f567a08405881779588"
+      }
+    },
+    {
+      "key": "nightly-scan",
+      "pipeline": {
+        "path": "pipelines/nightly-scan.pipeline.kts",
+        "sha256": "260452d8e2c7ce57f2eb347146d89ebf26efa3e85b3f4f4514dce59fb842d5c7"
+      },
+      "manifest": {
+        "path": "pipelines/nightly-scan.pipeline.yaml",
+        "sha256": "a706832f5727d291c9e7952c8ab4e7b40fe6c201229578c6068db42d0da33f31"
+      },
+      "job": {
+        "path": "jobs/nightly-scan.job.json",
+        "sha256": "b6484166829b2879d5de95d54dbbe97b5ce10088d0021ef025ec35134b32c0d9"
+      }
+    },
+    {
+      "key": "petclinic-hosted",
+      "pipeline": {
+        "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts",
+        "sha256": "dc19bf9ded23391a92d15ae375cc2d497f993dc57a615692004d232c320b3015"
+      },
+      "manifest": {
+        "path": "pipelines/petclinic-hosted/petclinic-hosted.pipeline.yaml",
+        "sha256": "2497d925536b27950b1b91ae170680bd7734dcaa310793b33d225646528615e2"
+      },
+      "job": null
+    },
+    {
+      "key": "petclinic-maven",
+      "pipeline": {
+        "path": "pipelines/petclinic-maven.pipeline.kts",
+        "sha256": "d1ca5cf31c0d7e1adcee2580d334b8678a988d564aaee76965d7ed12c404a126"
+      },
+      "manifest": {
+        "path": "pipelines/petclinic-maven.pipeline.yaml",
+        "sha256": "d9cf26e28650abfb1ec310a5d65f631cd80481a180a59b0c0039472cb493ef35"
+      },
+      "job": {
+        "path": "jobs/petclinic-maven.job.json",
+        "sha256": "50691442c4e03afe2e2271d9bef2ba057d5616848cb7d98247fce2e490142d35"
+      }
+    },
+    {
+      "key": "pr-multibranch",
+      "pipeline": {
+        "path": "pipelines/pr-multibranch.pipeline.kts",
+        "sha256": "d725abf99c690f91189d00cc498e6b35707fa0ea943ffb808ae156b7ac6abe02"
+      },
+      "manifest": {
+        "path": "pipelines/pr-multibranch.pipeline.yaml",
+        "sha256": "99d332d3ee14eeb424fbed6c6fa6820abf3b6edf2a722777b91efd219e15b206"
+      },
+      "job": {
+        "path": "jobs/pr-multibranch.job.json",
+        "sha256": "9a833afaa5ebee7b675b79468baf748e802bb19d7705aab014262770507685e6"
+      }
+    },
+    {
+      "key": "productcatalog-go",
+      "pipeline": {
+        "path": "pipelines/productcatalog-go.pipeline.kts",
+        "sha256": "b98b602a8475a5d403e8760acad13f121ceeedee6cce5029c937b6526bcfd448"
+      },
+      "manifest": {
+        "path": "pipelines/productcatalog-go.pipeline.yaml",
+        "sha256": "215fb817c8c636c17920e64b282e6f78b6a83150f7cde1a7f9f74af5d9e479c5"
+      },
+      "job": {
+        "path": "jobs/productcatalog-go.job.json",
+        "sha256": "553543eba1526421b8e39e1b666604179027d47477b2e788e058285874cefc40"
+      }
+    },
+    {
+      "key": "promotion-input",
+      "pipeline": {
+        "path": "pipelines/promotion-input.pipeline.kts",
+        "sha256": "63e2dbc40d35d68a75bacf7633203a32e3e37c7e882fd50bf431764886084338"
+      },
+      "manifest": {
+        "path": "pipelines/promotion-input.pipeline.yaml",
+        "sha256": "9e512bdd64f35f4e207d6718b17fcf80fcef7631ae0917398f782f26ed619435"
+      },
+      "job": {
+        "path": "jobs/promotion-input.job.json",
+        "sha256": "64797a9cbb53bef6f8cefe55c4850efb88099edaed5f89a3e18893cf505a8136"
+      }
+    },
+    {
+      "key": "release-sbom",
+      "pipeline": {
+        "path": "pipelines/release-sbom.pipeline.kts",
+        "sha256": "d267c8c2ab5047f92f8c705c853df649d5541b22eca58cb3f681b1a8e2d39684"
+      },
+      "manifest": {
+        "path": "pipelines/release-sbom.pipeline.yaml",
+        "sha256": "65b3e3f798c19381b930e9049e7616f8dc1e1aaaa1c899a05c352aeba20e25ca"
+      },
+      "job": {
+        "path": "jobs/release-sbom.job.json",
+        "sha256": "bcf6f4ec25bbda529a29ef5750cc4532cf3b3e5e6f8c6079f431006d4712e5fc"
+      }
+    },
+    {
+      "key": "scoped-credentials",
+      "pipeline": {
+        "path": "pipelines/scoped-credentials.pipeline.kts",
+        "sha256": "26e697634292abd4a3b1aea257a71c28bd91e261eb24f46764e1c74ea894f099"
+      },
+      "manifest": {
+        "path": "pipelines/scoped-credentials.pipeline.yaml",
+        "sha256": "ddc44edf47414562cd7a6a070a8ffb04c3da6d54e7d92c14ebbfbeaf23a73ff2"
+      },
+      "job": {
+        "path": "jobs/scoped-credentials.job.json",
+        "sha256": "af4ba3e0710559c50c63e871b961958f6d7a4ad33ac9d9d66ddcd893539d4782"
+      }
+    },
+    {
+      "key": "toolchain-environment",
+      "pipeline": {
+        "path": "pipelines/toolchain-environment.pipeline.kts",
+        "sha256": "60549a4df70a04d986dfdf22f5ecfc0f50b6171b0fa232a1106ff7f041e437d9"
+      },
+      "manifest": {
+        "path": "pipelines/toolchain-environment.pipeline.yaml",
+        "sha256": "1bbcf3d09330b2017c3ffb75d1ea193f828a0dcfd2665076727d32c3f16207f8"
+      },
+      "job": {
+        "path": "jobs/toolchain-environment.job.json",
+        "sha256": "e4c4bd70c8a5cedb264bf74a2f951410e107a330fabdf49024865a514f7fed57"
+      }
+    },
+    {
+      "key": "typescript",
+      "pipeline": {
+        "path": "pipelines/typescript.pipeline.kts",
+        "sha256": "7753ed34d9ccbdf16bd55dbd11c3e303952f7db4a3def0d2743d9993d6b6fd2c"
+      },
+      "manifest": {
+        "path": "pipelines/typescript.pipeline.yaml",
+        "sha256": "4cb859faf1bc91c055a03fa2adcc19f1e327b3c2cc7b2724836e46ba65b52fe5"
+      },
+      "job": {
+        "path": "jobs/typescript.job.json",
+        "sha256": "1cb6d510c58ef85560ee3ccc64f50f03f1d130780123d03324684c3e05b1dec8"
+      }
+    }
+  ],
+  "derivedCopies": [
+    {
+      "canonicalPath": "pipelines/petclinic-maven.pipeline.yaml",
+      "repo": "pipelinek-fabric",
+      "cloneDirs": [
+        "PipelinekFabric",
+        "pipelinek-fabric"
+      ],
+      "siblingEnv": "CANONICAL_SIBLING_FABRIC",
+      "path": "worker/pipelinek-runtime-adapter/src/test/resources/manifests/petclinic-maven.pipeline.yaml",
+      "kind": "exact-copy",
+      "pinnedCommit": "511e77f2d70096ef8b5064ce3e6c800a045b5194",
+      "sha256": "d9cf26e28650abfb1ec310a5d65f631cd80481a180a59b0c0039472cb493ef35",
+      "reason": "test resource of TheRealManifestEnvironmentNeverRequiresADeclaredParameterTest; byte-identical to the canonical manifest at the pinned commits — declare it, do not let it drift silently (found undeclared by PKH-957)"
+    }
+  ],
+  "externalCases": [
+    {
+      "case": "body-slots",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/body-slots.pipeline.kts",
+        "sha256": "417ee94f9ade9e6dae6be56f27ab2ea9125d2e7c3a9c521e8e5a202ddab2ff06"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/body-slots/body-slots.pipeline.kts",
+        "sha256": "417ee94f9ade9e6dae6be56f27ab2ea9125d2e7c3a9c521e8e5a202ddab2ff06"
+      },
+      "relation": "identical"
+    },
+    {
+      "case": "branch-failure-reported",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/branch-failure-reported.pipeline.kts",
+        "sha256": "302da316e6c6fb4a33bb2d86910279d64357d62cd0f988782a13c0426ba2739f"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/branch-failure-reported/branch-failure-reported.pipeline.kts",
+        "sha256": "d619a00f95370cd4a388cb31ccbb72bd1528b2bee26f827403753ba68fe87e65"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "broken-test",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/broken-test.pipeline.kts",
+        "sha256": "0bf5dba2940cc182636879f6de9e4676850ea36c68a89c9e2cd6a6b7c7a7b1c2"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/broken-test/broken-test.pipeline.kts",
+        "sha256": "0c5273c6ad46cbd7c5bc13b21737717d28ab7c81ec8fcff763baa1602c37cade"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "catcherror-handled",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/catcherror-handled.pipeline.kts",
+        "sha256": "473b5721efd7e67905ea7b0fb2d536fdcbe5ab611c7293fff5ac38437be58864"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/catcherror-handled/catcherror-handled.pipeline.kts",
+        "sha256": "707700bd5ae231b0a427218a911749a5bb7bf3f443382cc830e6bdcd32246fb7"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "credential-store-and-unreadable-plugin",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/credential-store-and-unreadable-plugin.pipeline.kts",
+        "sha256": "fd247769f171b8bf5cadc0c2fb59ac5a2c56a7f5b4e8dd22e6b72fd1aa87fb89"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/credential-store-and-unreadable-plugin/credential-store-and-unreadable-plugin.pipeline.kts",
+        "sha256": "714116410162ea3ffe134f0333bbef008880df8154fad2cbbd098277bdeb5d7c"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "credential-store-tampered",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/credential-store-tampered.pipeline.kts",
+        "sha256": "b04e3e6990984d8c20ae27769cb7f025929b61ef7a88880f16e6fb3b85ca455c"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/credential-store-tampered/credential-store-tampered.pipeline.kts",
+        "sha256": "57d3426cf1d0d7909dc5541939489a9c494f32beb91ec14145422f5265947fda"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "credential-store-without-passphrase",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/credential-store-without-passphrase.pipeline.kts",
+        "sha256": "cab8f11efdefe430db2bd8addfc53d1349580dccd517562c5a2bb6b272af5dff"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/credential-store-without-passphrase/credential-store-without-passphrase.pipeline.kts",
+        "sha256": "996bf20304c97ee135dd687f414ccce20cdab6e2bb60e8e4c3eb20c64f3f7684"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "dir-nested-deep",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/dir-nested-deep.pipeline.kts",
+        "sha256": "ddfaf2fb19ed3334de4c60f927e88e7f3bcf20a2aec96934ddad5292c4fb49a5"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/dir-nested-deep/dir-nested-deep.pipeline.kts",
+        "sha256": "add019211422f30aec92b976d3d1c56725a5bc4a751a9df5c48604d0a4dfe2a5"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "dsl-invalid",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/dsl-invalid.pipeline.kts",
+        "sha256": "45aa1b3d031a09605507487947fa7414bbc8a7843be73c3e8c09608f84fa25cc"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/dsl-invalid/dsl-invalid.pipeline.kts",
+        "sha256": "d3535fdea2c96aacb3db29059b21819f20bba5d839ca6f4ec59104a6085c5395"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "error-handling",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/12-error-handling.pipeline.kts",
+        "sha256": "0a5ba7e4bd985d779dd9f33c1ad758d9c896923aac134c8fc87269ad770acf65"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/error-handling/error-handling.pipeline.kts",
+        "sha256": "0a5ba7e4bd985d779dd9f33c1ad758d9c896923aac134c8fc87269ad770acf65"
+      },
+      "relation": "identical"
+    },
+    {
+      "case": "events-cursor-beyond-tail",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/events-cursor-beyond-tail.pipeline.kts",
+        "sha256": "7d529348274391fdcc084cc8dd398522b6c0ef4bfc61d5a0d3df26ddb0209eea"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/events-cursor-beyond-tail/events-cursor-beyond-tail.pipeline.kts",
+        "sha256": "1624b766c56ee4757d1f325fa7e71038e0c5cb8cbeffcc534bc98024e02f8861"
+      },
+      "relation": "generated-comment-collapsed",
+      "sameBodyAliases": true
+    },
+    {
+      "case": "events-no-event-history",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/events-no-event-history.pipeline.kts",
+        "sha256": "c5b60d1550acbf9bf02225f93c33212cc37ab4c6c2ea93c591a007fe397beaac"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/events-no-event-history/events-no-event-history.pipeline.kts",
+        "sha256": "1624b766c56ee4757d1f325fa7e71038e0c5cb8cbeffcc534bc98024e02f8861"
+      },
+      "relation": "generated-comment-collapsed",
+      "sameBodyAliases": true
+    },
+    {
+      "case": "events-unknown-run",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/events-unknown-run.pipeline.kts",
+        "sha256": "0dac869feb13165cb131daad644b645192285ef85182f5e816e06e375736e30b"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/events-unknown-run/events-unknown-run.pipeline.kts",
+        "sha256": "1624b766c56ee4757d1f325fa7e71038e0c5cb8cbeffcc534bc98024e02f8861"
+      },
+      "relation": "generated-comment-collapsed",
+      "sameBodyAliases": true
+    },
+    {
+      "case": "failure",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/failure.pipeline.kts",
+        "sha256": "5d306a88010684f97843379478b2ce09142212a3560299588b1cd902e8d7e317"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/failure/failure.pipeline.kts",
+        "sha256": "5d306a88010684f97843379478b2ce09142212a3560299588b1cd902e8d7e317"
+      },
+      "relation": "identical"
+    },
+    {
+      "case": "findfiles-readonly",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/findfiles-readonly.pipeline.kts",
+        "sha256": "697540c9cb993215bd99ee725e9f71f9e26b5a79499aa84bcf2393059aca97b5"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/findfiles-readonly/findfiles-readonly.pipeline.kts",
+        "sha256": "5dd3c3bc38596f33171fcfaaa06a8350131f35b2411289ebcea7eabfb653e4be"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "glob-ant-alternation",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/steps/33-glob-ant-alternation.pipeline.kts",
+        "sha256": "c005316abe09d9cad99a0c19cf1cfd561a139af5ed1ee4482ce73ff4928e44a6"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/steps/glob-ant-alternation/glob-ant-alternation.pipeline.kts",
+        "sha256": "c005316abe09d9cad99a0c19cf1cfd561a139af5ed1ee4482ce73ff4928e44a6"
+      },
+      "relation": "identical"
+    },
+    {
+      "case": "lock-directive",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/lock-directive.pipeline.kts",
+        "sha256": "cd5e93361f821da5a2010c61af781565a8caa0654b5607f43e2b381d05b11cf2"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/lock-directive/lock-directive.pipeline.kts",
+        "sha256": "85cc27bfd8b018ac9fa3d6f84db410c91b1067247d39aea24fbff2ad1429af3e"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "no-pipeline-produced",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/no-pipeline-produced.pipeline.kts",
+        "sha256": "1d88c20ed3a3d276a1e7c06faf5e394297c0f0dfd308b8bbad552f1ba53ad19a"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/no-pipeline-produced/no-pipeline-produced.pipeline.kts",
+        "sha256": "7a146c8e9d744fb70e970d834e42d90d1d6b3827dd7e2f7570f26c00abcada57"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "non-canonical-step-refusal",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/non-canonical-step-refusal.pipeline.kts",
+        "sha256": "7403f7f91be9ba28ccac778e2cf4d45b37b5c2ec69c7897bd2f0f173d02d27ec"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/non-canonical-step-refusal/non-canonical-step-refusal.pipeline.kts",
+        "sha256": "ed2af4fdc18e9eb0f6782f311a205692192394166b849d7287f69ef8679fbf86"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-capability-lies",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-capability-lies.pipeline.kts",
+        "sha256": "a2d04759c8825f9417a8f69c7b5887b7f96f7cc8271fbc8f74dfb71edfe60aaa"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-capability-lies/plugin-capability-lies.pipeline.kts",
+        "sha256": "c5fc36e9a8d33007b9265281edf5edc0a123efef889802fa5a16dffe6a1be8a5"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-capability-omitted",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-capability-omitted.pipeline.kts",
+        "sha256": "470fd0ae860f3c82a2fdce5c8d77b58cd8e9d1cd47d72feb7e8711ceb9b57eaa"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-capability-omitted/plugin-capability-omitted.pipeline.kts",
+        "sha256": "ef964e7c0fe8349cb1ee8383761dabafaec383789bd45668d0a194bb7988050e"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-directive-lies",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-directive-lies.pipeline.kts",
+        "sha256": "1456ff014f64d7ff9184d2d8de3b2e63ad0d574809e99cf65852bc1ad2f8e8cc"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-directive-lies/plugin-directive-lies.pipeline.kts",
+        "sha256": "8f78731e691c26c2c3c476f47be25717af8f6d82dc7ab94dbc6e3a34a09fdc52"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-duplicate-identity",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-duplicate-identity.pipeline.kts",
+        "sha256": "be65ae24ae7937ec553bf5ba1774598f0644bf3c82dd247e283823722c728349"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-duplicate-identity/plugin-duplicate-identity.pipeline.kts",
+        "sha256": "8a53431588ea6efb89e6a0d082539463d58e8187c76bdebb0c01da58f05eaf29"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-event-lies",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-event-lies.pipeline.kts",
+        "sha256": "c6cbe7932257d57ba8d27404072a064cba0dce189cc25c2a888d549f4f82fb58"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-event-lies/plugin-event-lies.pipeline.kts",
+        "sha256": "01c0aebae60aeb3c34a3a2c8f1a5ad348621c125946e026d5ce9fb816e181aaa"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-manifest-lies",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-manifest-lies.pipeline.kts",
+        "sha256": "0921c730bbb694419a2344ac23779c1afa538e5595ca3a0c2afa22dab8bc1e47"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-manifest-lies/plugin-manifest-lies.pipeline.kts",
+        "sha256": "615e13cae78e1e79d2163700fa916420d4fbc84521e25dd26427b8da31b1d924"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "plugin-trust-digest-mismatch",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/plugin-trust-digest-mismatch.pipeline.kts",
+        "sha256": "9bfac5726a5623b59a6c565c14e23f801480e3f522997abdf8b87dc378f19e5b"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/plugin-trust-digest-mismatch/plugin-trust-digest-mismatch.pipeline.kts",
+        "sha256": "bd2164c5cb0ae5a47668f7c51481c3e60ad82906f32bcc20122d7cae7be23cc5"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "read-only-root",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/read-only-root.pipeline.kts",
+        "sha256": "0a9d3df3b6cdfd6185c03635162555159f12d564033cbc1e4360e5a6e2deee02"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/read-only-root/read-only-root.pipeline.kts",
+        "sha256": "3f7161bcc9826a198a6f965762e31367fcf9a72d9a70ab02df5a2eac80bb8a90"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "readfile-step",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/readfile-step.pipeline.kts",
+        "sha256": "39aed92096215e2cf85719da18b75e7d13814ac1c6104278c260828c561fbf7d"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/readfile-step/readfile-step.pipeline.kts",
+        "sha256": "00a6236a6dbe2deaba5cb218740a69e5ac9f9788fbe32340bc0c6a3e9422e6ab"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "repeat-block-canary",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/repeat-block.pipeline.kts",
+        "sha256": "20d70e707f2d1fa529428df8cc14a28f90f3106157b597aa2ed84523393b7edc"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/repeat-block/repeat-block.pipeline.kts",
+        "sha256": "e5be6b2115e09d3330310c4ad571a8a945cffc5d66274ba6f9d9fb2e6eebab82"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "repeat-block-plugins",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/repeat-block.pipeline.kts",
+        "sha256": "e2842b12471e5b274ced9cfb17b5573e4b28920f086e6b2ce769072be16e4961"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/repeat-block/repeat-block.pipeline.kts",
+        "sha256": "498964061bbbce683fc0baa33dd661ee30a8a1473ef2217d115dc902dc0157c9"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "saga-settled",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/saga-settled.pipeline.kts",
+        "sha256": "19047751154e49e9bc7cb6bf8015c96a6fa34b8ca190f6d2d430bba449cd6659"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/saga-settled/saga-settled.pipeline.kts",
+        "sha256": "60de98725c9c547d157136131f924cd1fe09c6a9cf5b47cf7fd5268bcb65f085"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "stderr-channel",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/stderr-channel.pipeline.kts",
+        "sha256": "223a07251be3e7a83506a46dcad45637453479e60ba0ba48a28dcc7ae7cb653a"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/stderr-channel/stderr-channel.pipeline.kts",
+        "sha256": "f12bbb504aad99da48f8d861b46f6607726888d5976dd8b9a4fb6ec305262ed4"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "stdout-channel",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/stdout-channel.pipeline.kts",
+        "sha256": "162b32c4e9d3e916e2c89e932ac6defc8226cdc3433b63a365500491b40fca2f"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/stdout-channel/stdout-channel.pipeline.kts",
+        "sha256": "f9a39fccd084eb439545ed68c372448558c66b91485853438a0f779c2030eac7"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "success",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/success.pipeline.kts",
+        "sha256": "95541fd183cbd4c1feec4baf6328d8fa920ce71427a5868b41d1d50505547724"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/success/success.pipeline.kts",
+        "sha256": "f2e714fcd547cc4f72a9f40f1c4358cdbe5622d3720d0b4f2b80daa76e980568"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "toolchain-inventory",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/toolchain-inventory.pipeline.kts",
+        "sha256": "6d8c1e7c4108e12a19eba2912993ad5df8686f12a083d6173e2149ea80dd91b8"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/toolchain-inventory/toolchain-inventory.pipeline.kts",
+        "sha256": "d78771e6fc42e3b50b48d5d2e61b424b1a0ec3abede585e81f49eb0d89dfe684"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "trusted-plugin",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/trusted-plugin.pipeline.kts",
+        "sha256": "c3b73133a7684032bedbe408a47c4ffa0fbb075856611352a7862b6cc5354c26"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/trusted-plugin/trusted-plugin.pipeline.kts",
+        "sha256": "19905b4e81ee380b3a8384d8bb3266fa34cab3efa6898c34d8b4d7eb0163ca3d"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "unknown-directive-key",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/negative/unknown-directive-key.pipeline.kts",
+        "sha256": "d92c777ee392d34ab1e9c32759413cfe0a15a3a0253fa6c759b83cbe17930c6d"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/negative/unknown-directive-key/unknown-directive-key.pipeline.kts",
+        "sha256": "b5771f2389558722e7e5e450bdc1009561b79ee0e8a45c9e9cfce67406292698"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "uppercase",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/uppercase.pipeline.kts",
+        "sha256": "63ffffb0d2cb4db28ea29f888eb69a054ee298159beccde64b9ff6675871e1be"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/uppercase/uppercase.pipeline.kts",
+        "sha256": "77ab69b630f52d21c0fd02a9b9d5c270925edfbf4416fb989cf402eda93bafbd"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "uppercase-measured",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/engine/plugins/uppercase-measured.pipeline.kts",
+        "sha256": "c8bb7daff071ddb0f900632229d907b40bf485aa3de27435c8bf16b1a33024c1"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/features/plugins/uppercase-measured/uppercase-measured.pipeline.kts",
+        "sha256": "64e63d76dbb3f362ef7f25891591830ce7608ab6347479826a74ed1cca108beb"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "workspace-clean",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/workspace-clean.pipeline.kts",
+        "sha256": "ebb70060552de015fe0c314faad21cdf2d1d91c13b1966d0deeed46e0a6ad364"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/workspace-clean/workspace-clean.pipeline.kts",
+        "sha256": "7f060d849e6f178f8ce02b839a19ccbb1a4ee7e3a8500c2c8161bf66a0dcf1d7"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "workspace-contract",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/workspace-contract.pipeline.kts",
+        "sha256": "df522da9447e8adc72569d58f22c2d250fe923831c8176cb7ec5e3f7eeed054f"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/workspace-contract/workspace-contract.pipeline.kts",
+        "sha256": "af36ff6c7fea6ebf35c301346089de956d7076025b3bd78f407a0e155a409d09"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "workspace-dir",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/smoke/workspace-dir.pipeline.kts",
+        "sha256": "962026f808eb752ba8f416fff4c239238cf46925a3bad4ad5a36ad3e5913438c"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/smoke/workspace-dir/workspace-dir.pipeline.kts",
+        "sha256": "b4f2330bd917707c4a4b27b84b50ee9ac0c6bf78a2caa00ecec2d872c93c5d5e"
+      },
+      "relation": "generated-comment-collapsed"
+    },
+    {
+      "case": "writefile-step",
+      "canonical": {
+        "repo": "pipelinek-release-harness",
+        "commit": "cc1ba1e6a2033cecabd98b4a079445a7c87ccdcd",
+        "path": "pipelinek-release-harness/scenarios/canary/writefile-step.pipeline.kts",
+        "sha256": "acfc614dd8182d1ae4bd334697f734c7a3ab8ca2db45fddee68a2a14ad65d514"
+      },
+      "derived": {
+        "repo": "pipeline-kotlin",
+        "commit": "fbc300bdc7f95b7d5a75acdfd4be905b1e43063d",
+        "path": "examples/catalogue/regressions/canary/writefile-step/writefile-step.pipeline.kts",
+        "sha256": "7d510cd54b2fb31f40aff16799a23ec92a65f5a1b39ebad5d74e498e638eadde"
+      },
+      "relation": "generated-comment-collapsed"
+    }
+  ],
+  "renameDecision": {
+    "decision": "not-renamed-in-this-task",
+    "document": "docs/canonical-catalog.md"
+  }
+}
