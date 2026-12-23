@@ -9,7 +9,8 @@
   "demonstrates": "A .NET solution end to end: restore, build, unit tests with the test report, format check in developer, image in real-ci.",
   "needs": [
     "network to github.com and NuGet",
-    "a .NET SDK toolchain template",
+    "a dotnet tool (SDK 11.0.100) in the Fabric tools catalogue, activated by withTools on the universal worker (pending PKH-982)",
+    "real-ci containers/publish: a container engine on the worker",
     "real-ci with publication: a registry"
   ],
   "duration": {
@@ -19,7 +20,7 @@
   "expect": "success",
   "tour": {
     "status": "NOT_RUN",
-    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a .NET SDK and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+    "reason": "the universal worker's tools catalogue (PipelinekFabric worker/process/tooling/tools-catalogue.json at f2f1f9de87) carries go, node, java, python, uv, crane and kubectl but no dotnet entry, so the withTools(dotnet, 11.0.100) scope cannot be admitted on the base worker yet; live lane NOT_RUN until PKH-982 catalogues the .NET SDK"
   },
   "gaps": []
 }

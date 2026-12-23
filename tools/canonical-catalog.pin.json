@@ -22,15 +22,15 @@
       "key": "eshop-dotnet",
       "pipeline": {
         "path": "pipelines/eshop-dotnet.pipeline.kts",
-        "sha256": "c0d682489397de9b733942d19c1abb2f555861eac2f3561485bcefbcb473f545"
+        "sha256": "35ce7a174624ec8e161597627b7b03dfb8729057cb0bcca592f684d365dbc916"
       },
       "manifest": {
         "path": "pipelines/eshop-dotnet.pipeline.yaml",
-        "sha256": "a320ef5889ddc5fffeeeab9163557fab06513e94cf873c129a2d5393cd9ace5f"
+        "sha256": "b0a596fa549d2159879b738d14b38ba51da0c74201f5834068be9b19e986cca7"
       },
       "job": {
         "path": "jobs/eshop-dotnet.job.json",
-        "sha256": "844122ad762e8c22a30215ec1200cbbfa76ddbd9aaaaa46f50f3b9c735966172"
+        "sha256": "ff1e419993abe78f685258a79c8d160965c01cd697fc919309360477dd42a28a"
       }
     },
     {

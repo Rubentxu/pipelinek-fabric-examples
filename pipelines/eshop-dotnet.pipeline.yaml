@@ -9,7 +9,7 @@ metadata:
     upstream-commit: 669682e724306a48f6c6ec4c8afea941658bf3a7
     slice: tests/Basket.UnitTests
     license: MIT
-    toolchain: ".NET SDK 11.0.100, pinned by container digest; no host dotnet required"
+    toolchain: ".NET SDK 11.0.100 by identity via withTools (dotnet 11.0.100) on the universal worker; pending catalogue entry (PKH-982), live lane NOT_RUN until then"
 spec:
   requirements:
     cpu: 2.0
@@ -19,12 +19,11 @@ spec:
     DOTNET_SOURCE_COMMIT: 669682e724306a48f6c6ec4c8afea941658bf3a7
     DOTNET_TEST_PROJECT: tests/Basket.UnitTests/Basket.UnitTests.csproj
     DOTNET_APP_PROJECT: src/Basket.API/Basket.API.csproj
-    DOTNET_SDK_IMAGE: mcr.microsoft.com/dotnet/sdk@sha256:2794448a07118a6eaf00f29ab5d2bf44928517ce5ff86505a63a69230374f599
     DOTNET_SDK_VERSION: "11.0.100"
   overridable:
     DOTNET_PROFILE:
       default: quick
-      description: "quick runs the containerized build gate and the unit suite; developer adds the opt-in format gate; real-ci runs every stage"
+      description: "quick runs the build gate and the unit suite; developer adds the opt-in format gate; real-ci runs every stage"
     DOTNET_WORK_DIR:
       default: eshop-dotnet-work
       description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"

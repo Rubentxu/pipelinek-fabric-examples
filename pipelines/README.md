@@ -734,3 +734,53 @@ lockfile de ese commit parsea y resuelve en la muestra barata de su ecosistema; 
 de recibo por ejemplo y sale con código distinto de cero si algo falla. Los ejemplos alojados,
 sin pin por diseño, salen como `SKIP`. El detalle, la invocación y el recibo de la primera
 corrida están en [`../docs/revalidacion-pins.md`](../docs/revalidacion-pins.md).
+
+## `eshop-dotnet` en el worker universal (PKH-979)
+
+El canónico .NET reutiliza el upstream real `dotnet/eShop` fijado en
+`669682e724306a48f6c6ec4c8afea941658bf3a7` (licencia MIT, .NET Foundation; verificado por
+fetch puntual del commit y por `tools/check-pins.py eshop-dotnet`). La rebanada acotada es
+`tests/Basket.UnitTests` (MSTest.Sdk 4.5.3 sobre Microsoft.Testing.Platform, `net11.0`) y su
+proyecto referenciado `src/Basket.API`. El `global.json` upstream fija el SDK `11.0.100`
+(`rollForward: latestFeature`): el pipeline pide exactamente ese SDK por identidad con
+`withTools(ToolRequirement("dotnet", "11.0.100"))` y ningún digest inventado, porque el
+catálogo de toolchains de Fabric (`worker/process/tooling/tools-catalogue.json` en
+`PipelinekFabric@f2f1f9de87`) trae `go`, `node`, `java`, `python`, `uv`, `crane` y `kubectl`,
+pero **ninguna entrada `dotnet`**. No hay imagen especializada ni provisioner paralelo: las
+etapas `quality`, `unit`, `format` (solo con la puerta activada) y `package` corren `dotnet`
+directamente en el worker base, y la admisión del scope nombra la causa cuando la herramienta
+aún no está catalogada. El carril vivo queda **`NOT_RUN`** hasta que PKH-982 catalogue el SDK
+.NET; la validación estática de este cambio es `tools/validate-pipelines.sh`.
+
+Comandos naturales del upstream, sin adaptar el proyecto: `dotnet build` del proyecto de
+pruebas en `quality`; `dotnet test` en `unit` (el veredicto es el código de salida del runner,
+sin parsear su consola); `dotnet format --verify-no-changes` como puerta opt-in en `format`
+(apagada por defecto: el upstream no formatea en su CI y la fuente fijada no está limpia de
+formato, así que apagada dice `NOT_RUN` con ese motivo); `dotnet publish` y
+`dotnet list package` en `package`. La suite no escribe fichero de informe sin extensión
+adicional: si el run produce algún `*.trx` bajo `TestResults/`, se copia a los artefactos y se
+nombra; si no produce ninguno, la etapa dice
+`test-report=NOT_RUN reason=the-suite-writes-no-report-file`. Nada se convierte a JUnit.
+Las etapas `containers` y `publish` conservan su guarda honesta: sin motor de contenedores en
+el worker dicen `NOT_RUN reason=no-container-engine`.
+
+**Guía breve de adopción.** Quien quiera correr esta referencia en su despliegue necesita:
+(1) la entrada `dotnet` 11.0.100 en el catálogo de tooling que responde al worker (PKH-982),
+o el mismo `withTools` resuelto por el proveedor local del CLI; (2) red saliente a
+`github.com` y a NuGet (`api.nuget.org`, único origen que declara el `nuget.config` upstream);
+(3) para `real-ci` con publicación, un registro y un motor de contenedores en el worker. Sin
+(1), la corrida se niega en `quality` nombrando la herramienta, nunca cae a descargar un SDK
+por su cuenta ni a otra imagen. Con (1), el mismo digest de worker base que usa Maven ejecuta
+las cuatro etapas de herramienta; ninguna imagen por lenguaje interviene.
+
+**Ejercicio formativo** (con el mismo pipeline, sin proyecto inventado):
+1. Corre el perfil `quick` en local y observa dónde se niega hoy: `prepare` clona el upstream
+   fijado y verifica `source-commit=`; la primera etapa con herramienta pide `dotnet 11.0.100`
+   por identidad y la admisión responde que no está instalada/catalogada. Esa negativa nombrada
+   es el `NOT_RUN` declarado, no un fallo del proyecto.
+2. Cambia una sola cosa en el upstream clonado (por ejemplo, rompe un test de
+   `Basket.UnitTests`) y confirma que, una vez catalogado el SDK, el rojo llega por el código
+   de salida de `dotnet test` con la consola del runner a la vista, sin que el pipeline tenga
+   que interpretar el resumen.
+3. Activa `DOTNET_FORMAT_GATE=true` en `developer` y observa la diferencia entre la puerta
+   real (roja sobre la fuente fijada) y el `NOT_RUN` honesto con la puerta apagada.

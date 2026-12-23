@@ -1,4 +1,6 @@
-// The canonical .NET pipeline: Basket.UnitTests from dotnet/eShop.
+// The canonical .NET pipeline: Basket.UnitTests from dotnet/eShop on the universal worker.
+
+import dev.rubentxu.pipeline.v2.domain.tool.ToolRequirement
 
 pipeline {
     // The variables the shell stages read. They are written to `env.sh` by the first stage.
@@ -9,7 +11,6 @@ pipeline {
         "DOTNET_SOURCE_COMMIT",
         "DOTNET_TEST_PROJECT",
         "DOTNET_APP_PROJECT",
-        "DOTNET_SDK_IMAGE",
         "DOTNET_SDK_VERSION",
         "DOTNET_FORMAT_GATE",
         "DOTNET_PUBLISH",
@@ -35,6 +36,9 @@ pipeline {
     val publicationEnabled: Boolean = activeProfile == "real-ci" && System.getenv("DOTNET_PUBLISH") == "true"
     val workDir: String = System.getenv("DOTNET_WORK_DIR") ?: ""
 
+    // The SDK the upstream global.json pins; the withTools requirement asks for exactly it.
+    val sdkVersion: String = System.getenv("DOTNET_SDK_VERSION")?.takeIf { it.isNotBlank() } ?: "11.0.100"
+
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
         stagesOfProfile[activeProfile]?.contains(stage) != true -> "profile-$activeProfile-does-not-run-it"
@@ -56,26 +60,16 @@ pipeline {
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
 
-    // The pinned SDK container running one shell command, with the tree and the caches mounted in.
-    fun containerRun(inner: String): String = """
-        docker run --rm \
-          -v "${'$'}DOTNET_WORK_DIR/project":/src:z -w /src \
-          -v "${'$'}DOTNET_WORK_DIR/clihome":/work/clihome:z \
-          -v "${'$'}DOTNET_WORK_DIR/nuget":/work/nuget:z \
-          -e HOME=/work/clihome -e DOTNET_CLI_HOME=/work/clihome -e NUGET_PACKAGES=/work/nuget \
-          -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-          -e DOTNET_SDK_VERSION="${'$'}DOTNET_SDK_VERSION" \
-          -e DOTNET_TEST_PROJECT="${'$'}DOTNET_TEST_PROJECT" \
-          -e DOTNET_APP_PROJECT="${'$'}DOTNET_APP_PROJECT" \
-          "${'$'}DOTNET_SDK_IMAGE" sh -c ${shellQuoted(inner)}
-    """.trimIndent()
-
     stages {
         stage("prepare") {
             // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
                 DOTNET_WORK_DIR="$(cd "$(dirname ${shellQuoted("$workDir/env.sh")})" && pwd)"
                 export DOTNET_WORK_DIR
+                NUGET_PACKAGES="${'$'}DOTNET_WORK_DIR/nuget"
+                DOTNET_CLI_HOME="${'$'}DOTNET_WORK_DIR/clihome"
+                export NUGET_PACKAGES DOTNET_CLI_HOME
+                export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
             """.trimIndent()
             sh("""
                 set -eu
@@ -95,10 +89,9 @@ pipeline {
                   true|false) ;;
                   *) echo "refused: DOTNET_PUBLISH must be true or false" >&2; exit 2 ;;
                 esac
-                case "${'$'}DOTNET_SDK_IMAGE" in
-                  mcr.microsoft.com/dotnet/sdk@sha256:*) ;;
-                  *) echo "refused: the SDK image must be mcr.microsoft.com/dotnet/sdk pinned by @sha256 digest" >&2; exit 2 ;;
-                esac
+                if [ -z "${'$'}DOTNET_SDK_VERSION" ]; then
+                  echo "refused: DOTNET_SDK_VERSION names the SDK the withTools requirement asks for" >&2; exit 2
+                fi
                 if [ "${'$'}DOTNET_PUBLISH" = true ] && [ "${'$'}DOTNET_PROFILE" = real-ci ]; then
                   missing=""
                   [ -n "${'$'}DOTNET_PUSH_REGISTRY" ] || missing="${'$'}missing DOTNET_PUSH_REGISTRY"
@@ -123,94 +116,97 @@ pipeline {
                 test -f global.json
                 test -f "${'$'}DOTNET_TEST_PROJECT"
                 test -f "${'$'}DOTNET_APP_PROJECT"
-                echo slice=${'$'}DOTNET_TEST_PROJECT
-                cat > "${'$'}DOTNET_WORK_DIR/summary.sh" <<'HELPER'
-                #!/bin/sh
-                log="${'$'}1"
-                plain=${'$'}(sed -e "s/\\x1b\\[[0-9;]*m//g" "${'$'}log")
-                total=${'$'}(printf "%s\\n" "${'$'}plain" | sed -n "s/^ *total: *\\([0-9][0-9]*\\).*/\\1/p" | tail -1)
-                failed=${'$'}(printf "%s\\n" "${'$'}plain" | sed -n "s/^ *failed: *\\([0-9][0-9]*\\).*/\\1/p" | tail -1)
-                skipped=${'$'}(printf "%s\\n" "${'$'}plain" | sed -n "s/^ *skipped: *\\([0-9][0-9]*\\).*/\\1/p" | tail -1)
-                if [ -z "${'$'}total" ] || [ -z "${'$'}failed" ] || [ -z "${'$'}skipped" ]; then
-                  echo "the log says nothing about the tests" >&2
-                  exit 1
-                fi
-                echo "${'$'}total ${'$'}failed ${'$'}skipped"
-                HELPER
-                chmod +x "${'$'}DOTNET_WORK_DIR/summary.sh"
+                echo slice=${'$'}DOTNET_TEST_PROJECT sdk=${'$'}DOTNET_SDK_VERSION
                 echo profile=${'$'}DOTNET_PROFILE publication=${'$'}DOTNET_PUBLISH format-gate=${'$'}DOTNET_FORMAT_GATE
             """.trimIndent())
         }
         stage("quality") {
-            sh(stageOrSkip("quality", """
+            val script = stageOrSkip("quality", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                if ! command -v docker > /dev/null 2>&1; then
-                  echo "refused: the .NET toolchain lives in the pinned container and there is no docker on the PATH" >&2
-                  exit 2
-                fi
-                if ! docker info > /dev/null 2>&1; then
-                  echo "refused: the .NET toolchain lives in the pinned container and no engine answers" >&2
-                  exit 2
-                fi
-                if ! ${containerRun("""if [ "${'$'}(dotnet --version)" != "${'$'}DOTNET_SDK_VERSION" ]; then echo "refused: the container SDK is ${'$'}(dotnet --version) and the manifest pins ${'$'}DOTNET_SDK_VERSION" >&2; exit 2; fi; dotnet build "${'$'}DOTNET_TEST_PROJECT" -c Release""")} > "${'$'}DOTNET_WORK_DIR/quality.log" 2>&1; then
-                  tail -40 "${'$'}DOTNET_WORK_DIR/quality.log"
-                  exit 1
-                fi
-                echo quality=ok sdk=${'$'}DOTNET_SDK_VERSION image=${'$'}DOTNET_SDK_IMAGE
-            """.trimIndent()))
+                cd "${'$'}DOTNET_WORK_DIR/project"
+                echo "sdk=${'$'}(dotnet --version) requested=${'$'}DOTNET_SDK_VERSION"
+                dotnet build "${'$'}DOTNET_TEST_PROJECT" -c Release
+                echo quality=ok
+            """.trimIndent())
+            if (reasonToSkip("quality") == null) {
+                withTools(ToolRequirement("dotnet", sdkVersion)) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("unit") {
-            sh(stageOrSkip("unit", """
+            val script = stageOrSkip("unit", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                if ! ${containerRun("""dotnet test "${'$'}DOTNET_TEST_PROJECT" -c Release""")} > "${'$'}DOTNET_WORK_DIR/unit.log" 2>&1; then
-                  tail -40 "${'$'}DOTNET_WORK_DIR/unit.log"
-                  exit 1
+                cd "${'$'}DOTNET_WORK_DIR/project"
+                status=0
+                dotnet test "${'$'}DOTNET_TEST_PROJECT" -c Release || status=${'$'}?
+                mkdir -p "${'$'}DOTNET_WORK_DIR/test-results"
+                found=""
+                for f in TestResults/*.trx; do
+                  [ -f "${'$'}f" ] || continue
+                  cp "${'$'}f" "${'$'}DOTNET_WORK_DIR/test-results/"
+                  found="${'$'}found ${'$'}(basename "${'$'}f")"
+                done
+                if [ -n "${'$'}found" ]; then
+                  echo "test-report=trx${'$'}found"
+                else
+                  echo "test-report=NOT_RUN reason=the-suite-writes-no-report-file"
                 fi
-                summary=${'$'}(sh "${'$'}DOTNET_WORK_DIR/summary.sh" "${'$'}DOTNET_WORK_DIR/unit.log")
-                set -- ${'$'}summary
-                echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-skipped=${'$'}3
-                if [ "${'$'}2" != "0" ]; then
-                  echo "the unit suite failed" >&2
-                  exit 1
-                fi
-                if [ "${'$'}1" = "0" ]; then
-                  echo "the unit suite ran no test at all" >&2
-                  exit 1
-                fi
-            """.trimIndent()))
+                exit "${'$'}status"
+            """.trimIndent())
+            if (reasonToSkip("unit") == null) {
+                withTools(ToolRequirement("dotnet", sdkVersion)) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("format") {
-            sh(stageOrSkip("format", """
+            val gated = """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                if [ "${'$'}DOTNET_FORMAT_GATE" != "true" ]; then
-                  echo format=NOT_RUN reason=the-pinned-source-is-not-format-gated-upstream-dotnet-format-gate-is-the-override
-                  exit 0
-                fi
-                if ! ${containerRun("""dotnet format "${'$'}DOTNET_TEST_PROJECT" --verify-no-changes && dotnet format "${'$'}DOTNET_APP_PROJECT" --verify-no-changes""")} > "${'$'}DOTNET_WORK_DIR/format.log" 2>&1; then
-                  tail -40 "${'$'}DOTNET_WORK_DIR/format.log"
-                  echo "the source is not format-clean and the run asked for the gate" >&2
-                  exit 1
-                fi
+                cd "${'$'}DOTNET_WORK_DIR/project"
+                dotnet format "${'$'}DOTNET_TEST_PROJECT" --verify-no-changes
+                dotnet format "${'$'}DOTNET_APP_PROJECT" --verify-no-changes
                 echo format=clean
-            """.trimIndent()))
+            """.trimIndent()
+            val script = stageOrSkip("format", gated)
+            // The gate-off line needs no toolchain; only the gated check enters the tool scope.
+            if (reasonToSkip("format") == null && System.getenv("DOTNET_FORMAT_GATE") == "true") {
+                withTools(ToolRequirement("dotnet", sdkVersion)) {
+                    sh(script)
+                }
+            } else if (reasonToSkip("format") == null) {
+                sh("echo format=NOT_RUN reason=the-pinned-source-is-not-format-gated-upstream-dotnet-format-gate-is-the-override")
+            } else {
+                sh(script)
+            }
         }
         stage("package") {
-            sh(stageOrSkip("package", """
+            val script = stageOrSkip("package", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                if ! ${containerRun("""dotnet publish "${'$'}DOTNET_APP_PROJECT" -c Release -o publish/app && dotnet list "${'$'}DOTNET_APP_PROJECT" package > dependency-inventory.txt""")} > "${'$'}DOTNET_WORK_DIR/package.log" 2>&1; then
-                  tail -40 "${'$'}DOTNET_WORK_DIR/package.log"
-                  exit 1
-                fi
+                cd "${'$'}DOTNET_WORK_DIR/project"
+                dotnet publish "${'$'}DOTNET_APP_PROJECT" -c Release -o publish/app
+                dotnet list "${'$'}DOTNET_APP_PROJECT" package > dependency-inventory.txt
                 cp -r "${'$'}DOTNET_WORK_DIR/project/publish/app" "${'$'}DOTNET_WORK_DIR/publish"
                 cp "${'$'}DOTNET_WORK_DIR/project/dependency-inventory.txt" "${'$'}DOTNET_WORK_DIR/dependency-inventory.txt"
                 test -f "${'$'}DOTNET_WORK_DIR/publish/Basket.API.dll"
                 test -s "${'$'}DOTNET_WORK_DIR/dependency-inventory.txt"
                 echo package=publish-folder dll-sha256=${'$'}(sha256sum "${'$'}DOTNET_WORK_DIR/publish/Basket.API.dll" | cut -d' ' -f1)
-            """.trimIndent()))
+            """.trimIndent())
+            if (reasonToSkip("package") == null) {
+                withTools(ToolRequirement("dotnet", sdkVersion)) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("containers") {
             sh(stageOrSkip("containers", """
@@ -258,15 +254,14 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 mkdir -p artifacts
-                for log in quality unit format package containers; do
-                  if [ -f "${'$'}DOTNET_WORK_DIR/${'$'}log.log" ]; then
-                    cp "${'$'}DOTNET_WORK_DIR/${'$'}log.log" "artifacts/${'$'}log.log"
-                  fi
-                done
                 if [ -f "${'$'}DOTNET_WORK_DIR/dependency-inventory.txt" ]; then
                   cp "${'$'}DOTNET_WORK_DIR/dependency-inventory.txt" artifacts/dependency-inventory.txt
                 fi
+                if [ -d "${'$'}DOTNET_WORK_DIR/test-results" ]; then
+                  cp "${'$'}DOTNET_WORK_DIR/test-results"/*.trx artifacts/ 2>/dev/null || true
+                fi
                 for f in artifacts/*; do
+                  [ -e "${'$'}f" ] || continue
                   echo "artifact-${'$'}(basename "${'$'}f")-sha256=${'$'}(sha256sum "${'$'}f" | cut -d' ' -f1)"
                 done
             """.trimIndent()))
@@ -276,9 +271,13 @@ pipeline {
             sh(stageOrSkip("publish", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
+                if ! docker info > "${'$'}DOTNET_WORK_DIR/publish.log" 2>&1; then
+                  echo publish=NOT_RUN reason=no-container-engine
+                  exit 0
+                fi
                 image="${'$'}DOTNET_PUSH_REGISTRY/${'$'}DOTNET_IMAGE_REPOSITORY:${'$'}DOTNET_IMAGE_TAG"
                 docker tag "${'$'}DOTNET_IMAGE_REPOSITORY:${'$'}DOTNET_IMAGE_TAG" "${'$'}image" \
-                  > "${'$'}DOTNET_WORK_DIR/publish.log" 2>&1
+                  >> "${'$'}DOTNET_WORK_DIR/publish.log" 2>&1
                 if ! docker push "${'$'}image" >> "${'$'}DOTNET_WORK_DIR/publish.log" 2>&1; then
                   tail -40 "${'$'}DOTNET_WORK_DIR/publish.log"
                   echo "the push failed" >&2
