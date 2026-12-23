@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.canonical-catalog/1",
-  "examplesCommit": "b8fd19be64b25efb4c83adbf3aad012b4075e6ff",
+  "examplesCommit": "d02245149c65e9a4a31f44fbc22d12dcf1f5eadb",
   "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
   "canonicalCases": [
     {
@@ -52,15 +52,15 @@
       "key": "fastapi",
       "pipeline": {
         "path": "pipelines/fastapi.pipeline.kts",
-        "sha256": "488157d3e2bc75b92fd8aa2154fa5b146d6a9d0a0b4c33fce1d0ab81813417ee"
+        "sha256": "694a64605c52516365ee6b39b1fd5204e0b30927f23af3e21fbe2ed54251c7ab"
       },
       "manifest": {
         "path": "pipelines/fastapi.pipeline.yaml",
-        "sha256": "dc3b8ab3236bd3ce52328e9a77aeaf7600f9f336d9a5bfc2857831a543ef5324"
+        "sha256": "a34e34d5880efe49e906c5f6287589e05ea773ed3ddc0a6dae24984d42927d29"
       },
       "job": {
         "path": "jobs/fastapi.job.json",
-        "sha256": "5f34dd62e773b497e818fb2a739adb9a39d2c82ba49f5587946cc44787c34847"
+        "sha256": "d7879c8cd2c376a0906e0ff57e346dbb88623659d6254c3662a7f06eb84775ed"
       }
     },
     {
@@ -166,15 +166,15 @@
       "key": "productcatalog-go",
       "pipeline": {
         "path": "pipelines/productcatalog-go.pipeline.kts",
-        "sha256": "ea55525873d9a8ab094ca3a0a69aab3cc98c74238fdbd0ea793299b87fead294"
+        "sha256": "92bd8595fb806ac9daa894adf845d2b697ec46482b3a256ed39eb84c357a092f"
       },
       "manifest": {
         "path": "pipelines/productcatalog-go.pipeline.yaml",
-        "sha256": "215fb817c8c636c17920e64b282e6f78b6a83150f7cde1a7f9f74af5d9e479c5"
+        "sha256": "6bc116688268ac85ab32962a40f9dc99d37d40b077c6b05c4fae74f30b982842"
       },
       "job": {
         "path": "jobs/productcatalog-go.job.json",
-        "sha256": "553543eba1526421b8e39e1b666604179027d47477b2e788e058285874cefc40"
+        "sha256": "ce7b2d49d334938184bb395beafbc759fe556dbec184c7e1ee7c114ff6b09466"
       }
     },
     {
@@ -241,15 +241,15 @@
       "key": "typescript",
       "pipeline": {
         "path": "pipelines/typescript.pipeline.kts",
-        "sha256": "583cde315800b3f8b95d69bd3c1a53480f6523e2ebe62f7832ce671fd773c2c0"
+        "sha256": "4b55f76256f048c016dc0d2fe5238113a717c08a00d0169319e5cf8c3ff397c6"
       },
       "manifest": {
         "path": "pipelines/typescript.pipeline.yaml",
-        "sha256": "4cb859faf1bc91c055a03fa2adcc19f1e327b3c2cc7b2724836e46ba65b52fe5"
+        "sha256": "39511ee7d8d24166bfba4ab9ae9a2e2a556d7cda7ce9c99b1f1dbc298f77201d"
       },
       "job": {
         "path": "jobs/typescript.job.json",
-        "sha256": "1cb6d510c58ef85560ee3ccc64f50f03f1d130780123d03324684c3e05b1dec8"
+        "sha256": "24f20dda2fbf0b72e995027acac78ba4a29bdf455911f7ec4877a37ac22d5822"
       }
     }
   ],
