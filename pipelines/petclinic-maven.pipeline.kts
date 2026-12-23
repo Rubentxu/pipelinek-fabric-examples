@@ -395,6 +395,10 @@ pipeline {
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"
                 containers_engine=absent
                 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then containers_engine=present; fi
+                if [ -n "${'$'}{DOCKER_HOST:-}" ]; then containers_engine=present; fi
+                for socket in /var/run/docker.sock /run/docker.sock /run/podman/podman.sock; do
+                  [ -S "${'$'}socket" ] && containers_engine=present
+                done
                 echo containers-engine=${'$'}containers_engine
                 status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false || status=${'$'}?
