@@ -1,7 +1,5 @@
 // The matrix pipeline: the same suite on several Java release targets, one parallel branch each.
 
-import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
-
 pipeline {
     val exportedVariables = listOf(
         "MATRIX_PROFILE", "MATRIX_WORK_DIR", "MATRIX_SOURCE_URL", "MATRIX_SOURCE_COMMIT",
@@ -47,31 +45,20 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    // One cell of the matrix: its own copy of the checkout, its own XML, its own verdict marker.
+    // One cell of the matrix: its own copy of the checkout and its own surefire reports.
+    // Maven runs direct, so its output is the console log seen live while the cell runs;
+    // only the exit status is echoed, and the native publication in the verdict stage
+    // renders the verdict over the XML this cell wrote. Nothing here reads the log back.
     fun cellScript(release: String): String = bash("""
         set -eu
         $loadEnv
-        workspace="§PWD"
-        mkdir -p "§workspace/junit-reports/jdk$release"
         rm -rf "§MATRIX_WORK_DIR/cell-$release"
         cp -R "§MATRIX_WORK_DIR/project" "§MATRIX_WORK_DIR/cell-$release"
         cd "§MATRIX_WORK_DIR/cell-$release"
         status=0
-        ./mvnw -B -Dmaven.repo.local="§MATRIX_WORK_DIR/m2" -Djava.version=$release test \
-          -Dtest='!*IntegrationTests,!MySqlIntegrationTests,!PostgresIntegrationTests' -DfailIfNoTests=false \
-          > "§MATRIX_WORK_DIR/cell-$release.log" 2>&1 || status=§?
-        { echo '<testsuites>'
-          for report in target/surefire-reports/TEST-*.xml; do
-            [ -f "§report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "§report"
-          done
-          echo '</testsuites>'
-        } > "§workspace/junit-reports/jdk$release/junit.xml"
-        totals=§(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+§' "§MATRIX_WORK_DIR/cell-$release.log" | tail -1 || true)
-        echo "release=$release status=§status §{totals:-no-totals}"
-        [ "§status" = "0" ] || tail -30 "§MATRIX_WORK_DIR/cell-$release.log"
-        case "§totals" in ""|*"Tests run: 0,"*) status=1 ;; esac
-        echo "§status" > "§workspace/junit-reports/jdk$release/verdict"
-        echo "§totals" > "§workspace/junit-reports/jdk$release/totals"
+        ./mvnw -B -ntp -Dmaven.repo.local="§MATRIX_WORK_DIR/m2" -Djava.version=$release test \
+          -Dtest='!*IntegrationTests,!MySqlIntegrationTests,!PostgresIntegrationTests' -DfailIfNoTests=false || status=§?
+        echo "release=$release maven-status=§status"
     """)
 
     stages {
@@ -125,16 +112,25 @@ pipeline {
             if (reason != null) {
                 sh("echo verdict=NOT_RUN reason=$reason")
             } else {
-                // Every report is declared before any verdict is replayed: publication first.
-                for (release in releases) junitResults("junit-reports/jdk$release/junit.xml", ".", failOnFailure = false)
+                // One publication over every cell: the reports are captured first and
+                // the step then fails when any cell declares failures or no test at
+                // all, so a red cell cannot hide the others' reports behind its own
+                // failure. The guard after it only checks, on the filesystem, that
+                // each cell wrote a report at all (a cell that never compiled writes
+                // none and the pattern above would not see it).
+                publishJUnitReports("$workDir/cell-*/target/surefire-reports/TEST-*.xml", failOnFailure = true)
                 sh(bash("""
                     set -eu
-                    failed=""
+                    $loadEnv
+                    missing=""
                     for release in ${releases.joinToString(" ")}; do
-                      verdict=§(cat "junit-reports/jdk§release/verdict" 2>/dev/null || echo no-verdict)
-                      [ "§verdict" = "0" ] || failed="§failed §release"
+                      found=no
+                      for report in "§MATRIX_WORK_DIR/cell-§release/target/surefire-reports/"TEST-*.xml; do
+                        [ -f "§report" ] && found=yes
+                      done
+                      [ "§found" = "yes" ] || missing="§missing §release"
                     done
-                    [ -z "§failed" ] || { echo "the matrix is red for the release(s):§failed" >&2; exit 1; }
+                    [ -z "§missing" ] || { echo "no surefire report for the release(s):§missing" >&2; exit 1; }
                     echo matrix=ok
                 """))
             }
@@ -142,10 +138,11 @@ pipeline {
         stage("report") {
             sh(stageOrSkip("report", bash("""
                 set -eu
+                $loadEnv
                 mkdir -p artifacts
-                { echo "| release | surefire totals |"; echo "|---|---|"
+                { echo "| release | surefire reports |"; echo "|---|---|"
                   for release in ${releases.joinToString(" ")}; do
-                    echo "| §release | §(cat "junit-reports/jdk§release/totals" 2>/dev/null || echo missing) |"
+                    echo "| §release | §(ls "§MATRIX_WORK_DIR/cell-§release/target/surefire-reports/"TEST-*.xml 2>/dev/null | wc -l) |"
                   done
                 } > artifacts/matrix-report.md
                 cat artifacts/matrix-report.md
@@ -158,7 +155,7 @@ pipeline {
                 $loadEnv
                 top=${releases.maxOrNull() ?: ""}
                 cd "§MATRIX_WORK_DIR/cell-§{top:-0}" 2>/dev/null || cd "§MATRIX_WORK_DIR/project"
-                ./mvnw -B -q -Dmaven.repo.local="§MATRIX_WORK_DIR/m2" -Djava.version=§{top:-17} -DskipTests package > "§MATRIX_WORK_DIR/package.log" 2>&1 || { tail -40 "§MATRIX_WORK_DIR/package.log"; exit 1; }
+                ./mvnw -B -ntp -Dmaven.repo.local="§MATRIX_WORK_DIR/m2" -Djava.version=§{top:-17} -DskipTests package
                 echo package-dir=§PWD
                 ls -l target/*.jar
             """)))
