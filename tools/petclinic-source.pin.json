@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "c1a431f73871cbb65777a74ffebbef8247b43456",
+  "examplesCommit": "1b6c36b6abcc8d122064f1bd5b35b29ca3d39060",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
@@ -28,7 +28,7 @@
       "path": "examples/ci-cd/petclinic/petclinic.pipeline.kts",
       "kind": "divergente",
       "reason": "template env binding LAB_DIR and APP_* declared in its README; stages and Maven commands follow the lab canonical",
-      "sha256": "a5f5db90e8e2902f774e9d123ee40c51c249ac7a084d555db82fcc9d373c325f"
+      "sha256": "ffecdacb17f056b0ea792def4c5bc5eb5d83b3c36f39dc1b7e66ceb8ab8f1dad"
     }
   ]
 }
