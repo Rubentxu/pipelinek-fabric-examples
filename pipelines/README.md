@@ -126,7 +126,7 @@ publishing never changes the verdict. A suite that wrote no execution data says
 `jacoco-html=NOT_RUN reason=no-execution-data` and publishes no HTML.
 
 Limits: the coverage shown is that of the unit suite only (integration tests are excluded from
-it); the `real-ci` coverage floor still reads the full `verify` report. An isolated HTML preview
+it); the `real-ci` coverage floor reads the `jacoco.xml` that `package` renders from the accumulated execution data (PKH-959: no second test pass). An isolated HTML preview
 does not run JavaScript, so the sortable tables of JaCoCo do not sort there, but every link and
 asset is relative and works. The reports hold test names, class names and counters: no environment
 values, credentials or host paths.
@@ -140,19 +140,26 @@ Quien abre la consola debe ver qué tarea y qué clase corren antes de que acabe
 ninguna invocación Maven de `petclinic-maven` ni de `petclinic-hosted` redirige stdout+stderr a un
 fichero del workdir:
 
-| Necesita leer la salida después | Forma | Dónde |
-|---|---|---|
-| No | `./mvnw -B -ntp ...` directo (canales separados; `set -e` propaga el fallo) | lab: `validate`, `jacoco:report`, `verify`, CycloneDX; hosted: `compile`, `package` |
-| Sí (resumen o veredicto) | `(set -o pipefail; ./mvnw -B -ntp ... 2>&1 \| tee "$maven_log")` con `maven_log` de `mktemp` y `trap ... EXIT` | lab: `unit`, `integration`, `containers` (`summary.sh` y el grep de Docker leen `$maven_log`); hosted: `unit-tests` |
+Desde PKH-959 ninguna invocación necesita leer la salida después: Maven corre directo
+(`./mvnw -B -ntp ... || suite_status=$?`, canales separados, sin `tee`, sin `pipefail` y sin fichero
+temporal de log) en las dos recetas, y los conteos y veredictos se leen de los XML que cada suite
+escribe —surefire para los tests, JaCoCo para la cobertura— por estructura con `python3`, nunca
+re-interpretando el log. La tabla siguiente es la forma vigente; la forma con `tee` que describió
+esta sección entre PKH-862 y PKH-942 ya no existe en ninguna de las dos recetas.
 
-Cada línea se ve una sola vez: en rojo ya no hay `tail -40`/`tail -60` del log (la salida completa
-ya pasó por consola); queda una línea, `Maven failed. See the preceding output.`, y el veredicto se
-conserva igual (marcador y replay en el lab; salida inmediata en hosted). Los XML de surefire se
-publican antes del veredicto como siempre, JaCoCo y el tratamiento de Docker opcional no cambian, y
-los `*.log` crudos ya no quedan en el workdir ni se archivan: el temporal de `tee` se borra al salir
-la etapa. `-ntp` suprime solo el progreso de transferencia; el formato de las líneas de resumen
-(`[INFO] Tests run: ...`, `unit-tests=...`) no cambia. Requiere un `sh` con `pipefail` (bash): en un
-agente cuyo `sh` no lo tenga, la subshell falla antes de correr Maven —etapa en rojo, nunca verde falso—.
+| Etapa | Maven | Veredicto desde |
+|---|---|---|
+| lab `quality` | `validate` directo | código de salida (`set -e`) |
+| lab `unit` / `integration` / `containers` | `test` directo, estado capturado | totales de los `TEST-*.xml` del intento (python3/ET); `containers` además prueba el motor (`docker info`) antes de correr |
+| lab `package` | `package -DskipTests` + CycloneDX (`makeAggregateBom`) | `test -f` del jar/`jacoco.xml`/`bom.json`; sin segunda pasada de tests |
+| hosted `compile` / `unit-tests` / `package` | directo, estado capturado en `unit-tests` | totales de los `TEST-*.xml` (python3/ET) |
+
+Cada línea se ve una sola vez: en rojo queda una línea, `Maven failed. See the preceding output.`,
+y el veredicto se conserva igual (marcador y replay tras publicar en el lab y también en hosted,
+donde antes la salida era inmediata y podía preceder a la publicación). Los XML de surefire se
+publican antes del veredicto como siempre, JaCoCo no cambia, y no queda ningún `*.log` crudo en el
+workdir. `-ntp` suprime solo el progreso de transferencia; las líneas `unit-tests=...` que la
+consola resume salen ahora de los XML, con el mismo formato de antes.
 
 ### Cada suite cuenta solo sus XML (PKH-875)
 
@@ -174,18 +181,19 @@ solo los XML presentes: una suite sin informes (containers sin motor) deja su ca
 vacía en vez de fallar por el glob sin coincidir, que antes quedaba oculto por la mezcla.
 
 No cambia lo demás: el código de salida sigue yendo al marcador y la última etapa lo
-reproduce en rojo con el XML ya publicado, JaCoCo se sigue renderizando del
-`jacoco.exec` que la suite dejó, el resumen se sigue leyendo del log con `tee`/`pipefail`
-(ambos canales visibles una vez) y containers sin motor sigue diciendo `NOT_RUN` con su
-motivo. El ejemplo alojado no cambia: una sola suite escribe informes, el `checkout`
+reproduce en rojo con el XML ya publicado, y JaCoCo se sigue renderizando del
+`jacoco.exec` que la suite dejó. (Desde PKH-959 el resumen ya no se lee del log: sale de
+los propios XML por estructura, y `containers` sin motor sigue diciendo `NOT_RUN` con su
+motivo, ahora acreditado por la prueba directa del motor y por el XML de omitidos.) El
+ejemplo alojado no cambia en aislamiento: una sola suite escribe informes, el `checkout`
 borra el proyecto en cada corrida y `package` usa `-DskipTests`, así que no hay mezcla
 que corregir allí.
 
-La etapa `package` sigue corriendo `verify`, que repite las pruebas no MySQL: en el
-fixture mínimo son las 3 clases otra vez. Se conserva de momento —de `verify` salen el
-`jacoco.xml` de cobertura, el BOM y el JAR que las etapas siguientes consumen—; eliminar
-esa segunda pasada exige medirla en el POM real y revisar cobertura y empaquetado antes,
-y no es parte de esta corrección.
+La etapa `package` corría entonces `verify`, repitiendo las pruebas no MySQL. Desde
+PKH-959 corre `package -DskipTests`: el informe de JaCoCo ligado a `prepare-package`
+renderiza el `jacoco.xml` desde el `jacoco.exec` acumulado de las suites ya corridas, y
+el JAR y el BOM salen de esa pasada y de CycloneDX sin repetir ningún test. La medición
+está en la entrega de PKH-959 (mismo POM real, sin `verify`).
 
 ### El XML rojo manda sobre el aviso de Docker (PKH-925)
 
@@ -193,13 +201,17 @@ La etapa `containers` decidía antes de mirar el resultado: si el log decía
 `Could not find a valid Docker environment`, la suite era `NOT_RUN` con salida 0
 aunque Maven hubiera salido 1 con un XML en rojo. Ahora el veredicto sale del
 XML archivado por intento: con fallo o error conserva `FAILED` y retorno
-distinto de cero aunque el log mencione Docker. Sin XML, solo una omisión
-acreditada (la frase de Docker sin fallo de Maven, o un resumen que omitió
-todos los tests, en nivel `INFO`, `WARNING` o `ERROR`) puede ser `NOT_RUN`;
-sin evidencia no hay verde (`FAILED` con su motivo) y ambos canales —el log
-de Maven y el `junit.xml` publicado— siguen visibles. La consola muestra por
-separado `containers-maven-status`, `containers-xml` y
-`containers-suite`/`containers-reason`.
+distinto de cero aunque no haya motor. Sin XML, solo una omisión acreditada
+puede ser `NOT_RUN`: desde PKH-959 la ausencia del motor se prueba directamente
+(`command -v docker` y `docker info`, impreso como `containers-engine=absent`)
+y la omisión queda acreditada por el propio XML cuando surefire escribe todos
+los tests como omitidos (`@Testcontainers(disabledWithoutDocker = true)` en el
+upstream fijado) o, sin XML, por esa misma ausencia con salida de Maven 0; sin
+evidencia no hay verde (`FAILED` con su motivo). La consola muestra por separado
+`containers-maven-status`, `containers-xml`, `containers-xml-valid`,
+`containers-engine` y `containers-suite`/`containers-reason`. La forma de PKH-925
+buscaba la frase de Docker en el log capturado con `tee`; PKH-959 la sustituye por
+la prueba directa sin cambiar ninguna fila de la tabla de veredictos.
 
 ### Actualizar un job existente
 

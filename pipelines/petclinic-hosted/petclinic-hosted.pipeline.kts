@@ -39,23 +39,64 @@ pipeline {
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
                 mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
                 cd ejemplo-work/project
-                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
-                trap 'rm -f -- "${'$'}maven_log"' EXIT
-                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log")
-                line=${'$'}(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' "${'$'}maven_log" | tail -1)
-                if [ -z "${'$'}line" ]; then
-                  echo "no se encontro la linea de resumen de tests en el log" >&2
-                  exit 1
+                suite_status=0
+                ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false || suite_status=${'$'}?
+                xml_present=no; xml_files=0
+                for report in target/surefire-reports/TEST-*.xml; do
+                  if [ -f "${'$'}report" ]; then xml_present=yes; xml_files=${'$'}((xml_files + 1)); fi
+                done
+                xml_counts=$(python3 - target/surefire-reports <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  try:
+                    root = ET.parse(path).getroot()
+                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                      raise ValueError('root is not testsuite: ' + root.tag)
+                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  except Exception as exc:
+                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
+                    sys.exit(1)
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print(*totals)
+                PY
+                ) || xml_counts=invalid
+                verdict=0
+                if [ "${'$'}suite_status" != "0" ]; then
+                  echo "Maven failed. See the preceding output." >&2
+                  verdict=1
+                elif [ "${'$'}xml_counts" = "invalid" ]; then
+                  echo "the unit report is not readable XML" >&2
+                  verdict=1
+                elif [ "${'$'}xml_present" = "no" ]; then
+                  echo "the unit suite wrote no surefire XML" >&2
+                  verdict=1
+                else
+                  set -- ${'$'}xml_counts
+                  echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
+                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
+                    verdict=1
+                  fi
                 fi
-                echo "unit-summary: ${'$'}line"
-                printf '%s\n' "${'$'}line" > ../unit-summary.txt
-                n=${'$'}(ls target/surefire-reports/TEST-*.xml | wc -l)
-                echo informes-junit=${'$'}n
-                printf 'informes=%s\n' "${'$'}n" >> ../unit-summary.txt
-                echo "${'$'}line" | grep -q "Failures: 0, Errors: 0" || { echo "unit-tests fallaron: hay failures o errors" >&2; exit 1; }
-                echo "${'$'}line" | grep -Eq 'Tests run: [1-9][0-9]*' || { echo "unit-tests: no se ejecuto ningun test" >&2; exit 1; }
+                echo informes-junit=${'$'}xml_files
+                printf '%s\n' "${'$'}verdict" > target/surefire-reports/verdict
             """.trimIndent())
             publishJUnitReports(artifacts = "ejemplo-work/project/target/surefire-reports/TEST-*.xml")
+            sh("""
+                set -eu
+                verdict=${'$'}(cat ejemplo-work/project/target/surefire-reports/verdict 2>/dev/null || echo no-verdict)
+                if [ "${'$'}verdict" = "no-verdict" ]; then
+                  echo "unit-tests left no verdict: the stage broke before publication" >&2
+                  exit 1
+                fi
+                if [ "${'$'}verdict" != "0" ]; then
+                  echo "unit-tests failed: its real XML is published above" >&2
+                  exit 1
+                fi
+                echo unit-tests=ok
+            """.trimIndent())
         }
         stage("quality-gate") {
             parallel {
@@ -75,14 +116,35 @@ pipeline {
                     sh("""
                         set -eu
                         cd ejemplo-work/project
-                        n=${'$'}(ls target/surefire-reports/TEST-*.xml | wc -l)
-                        echo quality-gate-informes-junit=${'$'}n
-                        if [ "${'$'}n" = "0" ]; then
+                        counts=$(python3 - target/surefire-reports <<'PY'
+                        import glob, os, sys
+                        from xml.etree import ElementTree as ET
+                        totals = [0, 0, 0, 0]
+                        files = sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml')))
+                        for path in files:
+                          try:
+                            root = ET.parse(path).getroot()
+                            if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                              raise ValueError('root is not testsuite: ' + root.tag)
+                            counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                          except Exception as exc:
+                            print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
+                            sys.exit(1)
+                          for i, count in enumerate(counts):
+                            totals[i] += count
+                        print(*totals, len(files))
+                        PY
+                        ) || { echo "quality-gate=FAIL informes JUnit ilegibles" >&2; exit 1; }
+                        set -- ${'$'}counts
+                        echo quality-gate-informes-junit=${'$'}5
+                        if [ "${'$'}5" = "0" ]; then
                           echo "quality-gate=FAIL no hay informes JUnit que publicar" >&2
                           exit 1
                         fi
-                        grep -Eq 'Tests run: [0-9]+, Failures: 0, Errors: 0' ../unit-summary.txt || { echo "quality-gate=FAIL el resumen de tests no declara cero fallos ni errores" >&2; exit 1; }
-                        grep -Eq 'Tests run: [1-9][0-9]*' ../unit-summary.txt || { echo "quality-gate=FAIL no se ejecuto ningun test" >&2; exit 1; }
+                        if [ "${'$'}1" = "0" ] || [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
+                          echo "quality-gate=FAIL el XML de tests no declara tests ejecutados sin fallos ni errores" >&2
+                          exit 1
+                        fi
                         echo quality-gate-conteo=ok
                     """.trimIndent())
                 }
@@ -126,7 +188,18 @@ pipeline {
                 mkdir -p ejemplo-work/report
                 commit=${'$'}(cat ejemplo-work/commit.txt)
                 branch=${'$'}(cat ejemplo-work/branch.txt)
-                unit=${'$'}(head -1 ejemplo-work/unit-summary.txt)
+                unit=$(python3 - ejemplo-work/project/target/surefire-reports <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  root = ET.parse(path).getroot()
+                  counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print('Tests run: %d, Failures: %d, Errors: %d, Skipped: %d' % tuple(totals))
+                PY
+                )
                 jar=${'$'}(ls ejemplo-work/dist/*.jar)
                 jarname=${'$'}(basename "${'$'}jar")
                 jarsha=${'$'}(cut -d' ' -f1 ejemplo-work/dist/checksum.txt)
@@ -162,7 +235,22 @@ pipeline {
         }
         stage("summary") {
             echo("petclinic-hosted SUMMARY OK: checkout, compile, tests, quality-gate, package, stash-restore, report y summary en verde")
-            sh("set -eu; ls -lh ejemplo-work/dist/; cat ejemplo-work/dist/checksum.txt; head -1 ejemplo-work/unit-summary.txt")
+            sh("""
+                set -eu
+                ls -lh ejemplo-work/dist/
+                cat ejemplo-work/dist/checksum.txt
+                python3 - ejemplo-work/project/target/surefire-reports <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  root = ET.parse(path).getroot()
+                  counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print('Tests run: %d, Failures: %d, Errors: %d, Skipped: %d' % tuple(totals))
+                PY
+            """.trimIndent())
         }
     }
 }

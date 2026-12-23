@@ -141,19 +141,6 @@ pipeline {
                   exit 1
                 fi
                 echo source-commit=${'$'}(git rev-parse HEAD)
-                cat > "${'$'}PETCLINIC_WORK_DIR/summary.sh" <<'HELPER'
-                #!/bin/sh
-                # The counts of a surefire log: the tests, the failures, the errors and the skipped.
-                # The totals line is the one without a time: the line of every class carries one.
-                log="${'$'}1"
-                line=${'$'}(grep -E '^\[(INFO|WARNING|ERROR)\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+${'$'}' "${'$'}log" | tail -1)
-                if [ -z "${'$'}line" ]; then
-                  echo "the log says nothing about the tests" >&2
-                  exit 1
-                fi
-                echo "${'$'}line" | sed -E 's/^\[(INFO|WARNING|ERROR)\] Tests run: ([0-9]+), Failures: ([0-9]+), Errors: ([0-9]+), Skipped: ([0-9]+)${'$'}/\2 \3 \4 \5/'
-                HELPER
-                chmod +x "${'$'}PETCLINIC_WORK_DIR/summary.sh"
                 echo profile=${'$'}PETCLINIC_PROFILE publication=${'$'}PETCLINIC_PUBLISH
             """.trimIndent())
         }
@@ -194,9 +181,7 @@ pipeline {
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"
                 # (1) The suite runs; surefire leaves its TEST-*.xml reports even when tests fail.
                 suite_status=0
-                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
-                trap 'rm -f -- "${'$'}maven_log"' EXIT
-                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || suite_status=${'$'}?
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
                 # (2) The real XML is staged before the verdict is read: publication first. The
                 # per-class surefire files are aggregated into the one report the stage declares,
                 # so any file surefire wrote — however named — is covered by the declaration.
@@ -225,18 +210,45 @@ pipeline {
                 else
                   echo jacoco-html=NOT_RUN reason=no-execution-data
                 fi
-                # (3) The verdict goes to a marker; the last step of the stage replays it.
-                verdict=${'$'}suite_status
+                # (3) The verdict is read from the XML by structure (python3), never from the log.
+                xml_present=no
+                for report in "${'$'}PETCLINIC_WORK_DIR/reports/unit"/TEST-*.xml; do
+                  [ -f "${'$'}report" ] && xml_present=yes
+                done
+                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/unit" <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  try:
+                    root = ET.parse(path).getroot()
+                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                      raise ValueError('root is not testsuite: ' + root.tag)
+                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  except Exception as exc:
+                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
+                    sys.exit(1)
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print(*totals)
+                PY
+                ) || xml_counts=invalid
+                verdict=0
                 if [ "${'$'}suite_status" != "0" ]; then
                   echo "Maven failed. See the preceding output." >&2
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
-                  set -- ${'$'}summary
+                  verdict=1
+                elif [ "${'$'}xml_counts" = "invalid" ]; then
+                  echo "the unit suite report is not readable XML" >&2
+                  verdict=1
+                elif [ "${'$'}xml_present" = "no" ]; then
+                  echo "the unit suite wrote no surefire XML" >&2
+                  verdict=1
+                else
+                  set -- ${'$'}xml_counts
                   echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
                   if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
                     verdict=1
                   fi
-                else
-                  verdict=1
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
             """.trimIndent()))
@@ -284,9 +296,7 @@ pipeline {
                 done
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"
                 suite_status=0
-                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
-                trap 'rm -f -- "${'$'}maven_log"' EXIT
-                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || suite_status=${'$'}?
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
                 for report in "${'$'}PETCLINIC_WORK_DIR/project"/target/surefire-reports/TEST-*.xml; do
                   if [ -f "${'$'}report" ]; then
                     cp "${'$'}report" "${'$'}PETCLINIC_WORK_DIR/reports/integration/"
@@ -300,17 +310,44 @@ pipeline {
                   echo '</testsuites>'
                 } > "${'$'}workspace/junit-reports/integration/junit.xml"
                 echo junit-report=junit-reports/integration/junit.xml
-                verdict=${'$'}suite_status
+                xml_present=no
+                for report in "${'$'}PETCLINIC_WORK_DIR/reports/integration"/TEST-*.xml; do
+                  [ -f "${'$'}report" ] && xml_present=yes
+                done
+                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/integration" <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  try:
+                    root = ET.parse(path).getroot()
+                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                      raise ValueError('root is not testsuite: ' + root.tag)
+                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  except Exception as exc:
+                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
+                    sys.exit(1)
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print(*totals)
+                PY
+                ) || xml_counts=invalid
+                verdict=0
                 if [ "${'$'}suite_status" != "0" ]; then
                   echo "Maven failed. See the preceding output." >&2
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
-                  set -- ${'$'}summary
+                  verdict=1
+                elif [ "${'$'}xml_counts" = "invalid" ]; then
+                  echo "the integration suite report is not readable XML" >&2
+                  verdict=1
+                elif [ "${'$'}xml_present" = "no" ]; then
+                  echo "the integration suite wrote no surefire XML" >&2
+                  verdict=1
+                else
+                  set -- ${'$'}xml_counts
                   echo integration-tests=${'$'}1 integration-failures=${'$'}2 integration-errors=${'$'}3 integration-skipped=${'$'}4
                   if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
                     verdict=1
                   fi
-                else
-                  verdict=1
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/integration/verdict"
             """.trimIndent()))
@@ -356,10 +393,11 @@ pipeline {
                   fi
                 done
                 mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"
+                containers_engine=absent
+                if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then containers_engine=present; fi
+                echo containers-engine=${'$'}containers_engine
                 status=0
-                maven_log=${'$'}(mktemp "${'$'}{TMPDIR:-/tmp}/pk-mvn.XXXXXXXX")
-                trap 'rm -f -- "${'$'}maven_log"' EXIT
-                (set -o pipefail; ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false 2>&1 | tee "${'$'}maven_log") || status=${'$'}?
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false || status=${'$'}?
                 # The real XML surefire wrote is staged before any verdict, green or red alike.
                 # With no container engine surefire may write nothing: the declared report then
                 # aggregates zero suites, and the replay below still says NOT_RUN with its reason.
@@ -376,100 +414,63 @@ pipeline {
                   echo '</testsuites>'
                 } > "${'$'}workspace/junit-reports/containers/junit.xml"
                 echo junit-report=junit-reports/containers/junit.xml
-                # (3) The verdict table of this suite (PKH-942; the single results
-                # table the canonical, motor and e2e recipes implement). First match
-                # wins:
-                #   1. Maven exit != 0 ..................... FAILED  suite-failed
-                #        (no-summary-in-log when the log holds no summary line)
-                #   2. XML present but unreadable .......... FAILED  unparseable-xml-report
-                #   3. Valid XML: failures/errors > 0 ...... FAILED  suite-failed
-                #        tests = 0 ......................... FAILED  no-tests-in-report
-                #        skipped = tests ................... NOT_RUN the-suite-skipped-its-tests
-                #        (no-container-engine when the Docker phrase is in the log)
-                #        otherwise ......................... RAN     none
-                #   4. No XML, summary present: failures/errors > 0 or tests = 0
-                #        .................................... FAILED  suite-failed
-                #        skipped = tests ................... NOT_RUN as row 3
-                #        otherwise (green without XML) ..... FAILED  no-xml-report
-                #   5. No XML, no summary, Docker phrase ... NOT_RUN no-container-engine
-                #   6. No XML, no summary, no phrase ....... FAILED  no-summary-in-log
-                # A red XML or a red summary outranks the Docker phrase (rows 3-4
-                # before row 5); an accredited omission (rows 3, 4, 5) is not a
-                # lack of evidence (rows 2, 6). The XML is read by structure
-                # (python3 standard library), so whitespace, line breaks,
-                # attribute order and quote style never change the state. Both
-                # channels stay visible: the Maven log above (stdout and stderr)
-                # and the junit.xml archived before this verdict. The Maven code,
-                # the report presence and validity and the verdict are echoed apart.
+                # (3) The verdict is read from the XML by structure (python3); the engine absence is probed above, not grepped from a log.
+                # A non-zero exit or a red XML always fails; only a green exit with every test skipped (or no XML) and no engine is NOT_RUN.
+                xml_present=no
+                for report in "${'$'}PETCLINIC_WORK_DIR/reports/containers"/TEST-*.xml; do
+                  [ -f "${'$'}report" ] && xml_present=yes
+                done
+                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/containers" <<'PY'
+                import glob, os, sys
+                from xml.etree import ElementTree as ET
+                totals = [0, 0, 0, 0]
+                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
+                  try:
+                    root = ET.parse(path).getroot()
+                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
+                      raise ValueError('root is not testsuite: ' + root.tag)
+                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
+                  except Exception as exc:
+                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
+                    sys.exit(1)
+                  for i, count in enumerate(counts):
+                    totals[i] += count
+                print(*totals)
+                PY
+                ) || xml_counts=invalid
+                xml_valid=yes
+                if [ "${'$'}xml_counts" = "invalid" ]; then xml_valid=no; fi
                 verdict=0
                 suite=FAILED
                 reason=no-xml-report
-                xml_present=no
-                xml_valid=yes
                 xml_tests=0; xml_failures=0; xml_errors=0; xml_skipped=0
-                for report in "${'$'}PETCLINIC_WORK_DIR/reports/containers"/TEST-*.xml; do
-                  [ -f "${'$'}report" ] || continue
-                  xml_present=yes
-                  if counts=${'$'}(python3 - "${'$'}report" <<'PY'
-                import sys
-                from xml.etree import ElementTree as ET
-                try:
-                    root = ET.parse(sys.argv[1]).getroot()
-                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                        raise ValueError('root is not testsuite: ' + root.tag)
-                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                except Exception as exc:
-                    print('unparseable surefire report ' + sys.argv[1] + ': ' + str(exc), file=sys.stderr)
-                    sys.exit(1)
-                print(*counts)
-                PY
-                  ); then
-                    set -- ${'$'}counts
-                    xml_tests=${'$'}((xml_tests + ${'$'}1)); xml_failures=${'$'}((xml_failures + ${'$'}2))
-                    xml_errors=${'$'}((xml_errors + ${'$'}3)); xml_skipped=${'$'}((xml_skipped + ${'$'}4))
-                  else
-                    xml_valid=no
-                  fi
-                done
-                docker_absent=no
-                grep -q "Could not find a valid Docker environment" "${'$'}maven_log" && docker_absent=yes
-                summary_line=${'$'}(grep -E '^\[(INFO|WARNING|ERROR)\] Tests run: ' "${'$'}maven_log" | tail -1)
+                if [ "${'$'}xml_valid" = "yes" ]; then
+                  set -- ${'$'}xml_counts
+                  xml_tests=${'$'}1; xml_failures=${'$'}2; xml_errors=${'$'}3; xml_skipped=${'$'}4
+                fi
                 if [ "${'$'}status" != "0" ]; then
                   echo "Maven failed. See the preceding output." >&2
-                  verdict=1; suite=FAILED
-                  if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; else reason=suite-failed; fi
-                elif [ "${'$'}xml_present" = yes ] && [ "${'$'}xml_valid" = no ]; then
+                  verdict=1; suite=FAILED; reason=suite-failed
+                elif [ "${'$'}xml_valid" = "no" ]; then
                   verdict=1; suite=FAILED; reason=unparseable-xml-report
-                elif [ "${'$'}xml_present" = yes ]; then
+                elif [ "${'$'}xml_present" = "yes" ]; then
                   echo containers-tests=${'$'}xml_tests containers-failures=${'$'}xml_failures containers-errors=${'$'}xml_errors containers-skipped=${'$'}xml_skipped
                   if [ "${'$'}xml_failures" != "0" ] || [ "${'$'}xml_errors" != "0" ]; then
                     verdict=1; suite=FAILED; reason=suite-failed
                   elif [ "${'$'}xml_tests" = "0" ]; then
                     verdict=1; suite=FAILED; reason=no-tests-in-report
                   elif [ "${'$'}xml_skipped" = "${'$'}xml_tests" ]; then
-                    suite=NOT_RUN; reason=the-suite-skipped-its-tests
-                    if [ "${'$'}docker_absent" = yes ]; then reason=no-container-engine; fi
+                    suite=NOT_RUN
+                    if [ "${'$'}containers_engine" = "absent" ]; then reason=no-container-engine; else reason=the-suite-skipped-its-tests; fi
                   else
                     suite=RAN; reason=none
                   fi
-                elif summary=${'$'}(sh "${'$'}PETCLINIC_WORK_DIR/summary.sh" "${'$'}maven_log" 2>/dev/null); then
-                  set -- ${'$'}summary
-                  echo containers-tests=${'$'}1 containers-failures=${'$'}2 containers-errors=${'$'}3 containers-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
-                    verdict=1; suite=FAILED; reason=suite-failed
-                  elif [ "${'$'}4" = "${'$'}1" ]; then
-                    suite=NOT_RUN; reason=the-suite-skipped-its-tests
-                    if [ "${'$'}docker_absent" = yes ]; then reason=no-container-engine; fi
-                  else
-                    verdict=1; suite=FAILED; reason=no-xml-report
-                  fi
-                elif [ "${'$'}docker_absent" = yes ]; then
+                elif [ "${'$'}containers_engine" = "absent" ]; then
                   suite=NOT_RUN; reason=no-container-engine
                 else
-                  verdict=1; suite=FAILED
-                  if [ -z "${'$'}summary_line" ]; then reason=no-summary-in-log; fi
+                  verdict=1; suite=FAILED; reason=no-xml-report
                 fi
-                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-xml-valid=${'$'}xml_valid containers-suite="${'$'}suite" containers-reason="${'$'}reason"
+                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-xml-valid=${'$'}xml_valid containers-engine=${'$'}containers_engine containers-suite="${'$'}suite" containers-reason="${'$'}reason"
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/containers/verdict"
             """.trimIndent()))
             if (reasonToSkip("containers") == null) {
@@ -495,7 +496,8 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
-                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" verify -Dtest="!MySqlIntegrationTests" -DfailIfNoTests=false
+                # No second test pass: the suites already ran above; the report bound to prepare-package renders from their jacoco.exec.
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" package -DskipTests -DfailIfNoTests=false
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
                 test -f target/site/jacoco/jacoco.xml
                 test -f target/bom.json
@@ -507,13 +509,20 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 report="${'$'}PETCLINIC_WORK_DIR/project/target/site/jacoco/jacoco.xml"
-                line=${'$'}(grep -o '<counter type="LINE" missed="[0-9]*" covered="[0-9]*"/>' "${'$'}report" | tail -1)
-                if [ -z "${'$'}line" ]; then
-                  echo "the report of the coverage holds no line" >&2
-                  exit 1
-                fi
-                missed=${'$'}(echo "${'$'}line" | sed -E 's/.*missed="([0-9]+)".*/\1/')
-                covered=${'$'}(echo "${'$'}line" | sed -E 's/.*covered="([0-9]+)".*/\1/')
+                counts=$(python3 - "${'$'}report" <<'PY'
+                import sys
+                from xml.etree import ElementTree as ET
+                root = ET.parse(sys.argv[1]).getroot()
+                counters = [e for e in root.iter('counter') if e.attrib.get('type') == 'LINE']
+                if not counters:
+                  print('the report of the coverage holds no line', file=sys.stderr)
+                  sys.exit(1)
+                last = counters[-1]
+                print(last.attrib.get('missed', '0') + ' ' + last.attrib.get('covered', '0'))
+                PY
+                )
+                set -- ${'$'}counts
+                missed=${'$'}1; covered=${'$'}2
                 total=${'$'}(( missed + covered ))
                 if [ "${'$'}total" = "0" ]; then
                   echo "the report of the coverage holds no line" >&2
