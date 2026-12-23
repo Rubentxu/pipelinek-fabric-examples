@@ -109,9 +109,13 @@ se conserva tal cual.
 
 ## Compatibilidad y límites
 
-- **Ningún cuerpo editado:** los 17 casos canónicos, sus manifiestos y sus
-  jobs quedan byte a byte como en `67e3ee0`; distribución (jobs SCM, catálogo
-  `tools/catalog.py`, pines de toolchain y de upstream) intacta.
+- **Ningún cuerpo editado en PKH-958:** los 17 casos canónicos, sus manifiestos
+  y sus jobs quedaron byte a byte como en `67e3ee0`. PKH-960 normalizó después
+  solo comentarios (bloques shell y DSL eliminados o reducidos a una línea,
+  sin cambio semántico) en 12 pipelines y el manifiesto de `fastapi`, y
+  re-fijó sus sha256 en este pin en el mismo cambio; PetClinic quedó intacto
+  (PKH-959). Distribución (jobs SCM, catálogo `tools/catalog.py`, pines de
+  toolchain y de upstream) intacta.
 - **Ejemplos didácticos legítimos conservados y declarados como tales:** los
   dos alojados sin job, las regresiones/fixtures del motor y los escenarios
   del harness no se borran ni se «convierten» en canónicos de este repo; cada

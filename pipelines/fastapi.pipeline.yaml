@@ -19,11 +19,7 @@ spec:
     FASTAPI_STAGING_SERVICE: fastapi-staging
     FASTAPI_PROJECT_NAME: Full Stack FastAPI Example
     FASTAPI_FIRST_SUPERUSER: admin@example.com
-  # Private app values are not parameters of this manifest: register the
-  # credentials fastapi-secret-key and fastapi-first-superuser-password in
-  # the credential store. developer and real-ci bind them only inside the
-  # stages that consume them; quick uses ephemeral scaffolding values that
-  # never reach env.sh or any other persistent file (PKH-845).
+  # Private app values are not manifest parameters: register fastapi-secret-key and fastapi-first-superuser-password in the credential store.
   overridable:
     FASTAPI_PROFILE:
       default: quick

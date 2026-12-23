@@ -56,7 +56,7 @@ pipeline {
         "export $name=${shellQuoted(System.getenv(name) ?: "")}"
     }
 
-    // The pinned SDK container running one shell command. The tree and the two caches come in as
+    // The pinned SDK container running one shell command, with the tree and the caches mounted in.
     fun containerRun(inner: String): String = """
         docker run --rm \
           -v "${'$'}DOTNET_WORK_DIR/project":/src:z -w /src \
@@ -72,7 +72,7 @@ pipeline {
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
                 DOTNET_WORK_DIR="$(cd "$(dirname ${shellQuoted("$workDir/env.sh")})" && pwd)"
                 export DOTNET_WORK_DIR
@@ -120,20 +120,12 @@ pipeline {
                   exit 1
                 fi
                 echo source-commit=${'$'}(git rev-parse HEAD)
-                # The bounded slice is a project of its own; if the commit does not hold it, the
-                # counts below would describe some other tree, and this run has no evidence to give.
                 test -f global.json
                 test -f "${'$'}DOTNET_TEST_PROJECT"
                 test -f "${'$'}DOTNET_APP_PROJECT"
                 echo slice=${'$'}DOTNET_TEST_PROJECT
                 cat > "${'$'}DOTNET_WORK_DIR/summary.sh" <<'HELPER'
                 #!/bin/sh
-                # The counts of a Microsoft.Testing.Platform log: the total, the failures and the
-                # skipped. The ANSI strip comes first because a runner that decides its output is a
-                # terminal paints colour codes between the field name and its value, and a count
-                # parsed from coloured output silently reads as no count. A summary block with no
-                # total line says nothing about the tests, and that is not a verdict to read green:
-                # a build that failed before discovering a single test lands here.
                 log="${'$'}1"
                 plain=${'$'}(sed -e "s/\\x1b\\[[0-9;]*m//g" "${'$'}log")
                 total=${'$'}(printf "%s\\n" "${'$'}plain" | sed -n "s/^ *total: *\\([0-9][0-9]*\\).*/\\1/p" | tail -1)
@@ -153,9 +145,6 @@ pipeline {
             sh(stageOrSkip("quality", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # There is no host dotnet by construction: without the engine there is no toolchain
-                # at all, and a quick run that could not compile refuses rather than reporting a
-                # NOT_RUN it is the whole point of the profile to answer.
                 if ! command -v docker > /dev/null 2>&1; then
                   echo "refused: the .NET toolchain lives in the pinned container and there is no docker on the PATH" >&2
                   exit 2
@@ -175,9 +164,6 @@ pipeline {
             sh(stageOrSkip("unit", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # The whole log goes to the file and the verdict is the summary block the runner
-                # prints, never the exit code of a pipeline ending in tail: a shell reads the exit
-                # of the last element, and `dotnet ... | tail` is green whenever tail is happy.
                 if ! ${containerRun("""dotnet test "${'$'}DOTNET_TEST_PROJECT" -c Release""")} > "${'$'}DOTNET_WORK_DIR/unit.log" 2>&1; then
                   tail -40 "${'$'}DOTNET_WORK_DIR/unit.log"
                   exit 1
@@ -199,10 +185,6 @@ pipeline {
             sh(stageOrSkip("format", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # Upstream CI builds the application and never formats it, and the pinned source is
-                # not format-clean: a gate red on every commit of the source protects nothing. The
-                # honest word for a check this reference does not promise is NOT_RUN with that
-                # reason; an operator who wants the promise turns it on and gets a real gate.
                 if [ "${'$'}DOTNET_FORMAT_GATE" != "true" ]; then
                   echo format=NOT_RUN reason=the-pinned-source-is-not-format-gated-upstream-dotnet-format-gate-is-the-override
                   exit 0
@@ -219,11 +201,6 @@ pipeline {
             sh(stageOrSkip("package", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # The publish folder and the dependency inventory are the two auditable halves of
-                # the artifact: what ships, and which package graph it was built against. The SDK
-                # ships the inventory command, and naming an external SBOM tool would put an
-                # unmeasured supply chain inside the reference. The inventory is written inside the
-                # mount (/src is the checkout) because the container never sees the host paths.
                 if ! ${containerRun("""dotnet publish "${'$'}DOTNET_APP_PROJECT" -c Release -o publish/app && dotnet list "${'$'}DOTNET_APP_PROJECT" package > dependency-inventory.txt""")} > "${'$'}DOTNET_WORK_DIR/package.log" 2>&1; then
                   tail -40 "${'$'}DOTNET_WORK_DIR/package.log"
                   exit 1
@@ -245,9 +222,6 @@ pipeline {
                   echo containers=NOT_RUN reason=no-container-engine
                   exit 0
                 fi
-                # The runtime base is the operator's to name and the run's to pin: an image named by
-                # tag would move under the build, and a base the reference picked itself is a supply
-                # chain this file cannot vouch for.
                 if [ -z "${'$'}DOTNET_BASE_IMAGE" ]; then
                   echo containers=NOT_RUN reason=runtime-base-image-not-declared
                   exit 0
@@ -260,9 +234,6 @@ pipeline {
                   echo containers=NOT_RUN reason=image-tag-not-declared
                   exit 0
                 fi
-                # The image carries exactly the publish folder the package stage produced, so it is
-                # built from the same bytes the unit suite verified — not recompiled on a recipe of
-                # this pipeline's own.
                 cat > "${'$'}DOTNET_WORK_DIR/app.Dockerfile" <<APPIMAGE
                 FROM ${'$'}DOTNET_BASE_IMAGE
                 COPY app/ /app/
@@ -287,9 +258,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 mkdir -p artifacts
-                # A stage that reported NOT_RUN or was switched off leaves no log behind: the artifact
-                # set says what ran, and copying a missing file as a green lie is exactly what this
-                # pipeline is here to refuse.
                 for log in quality unit format package containers; do
                   if [ -f "${'$'}DOTNET_WORK_DIR/${'$'}log.log" ]; then
                     cp "${'$'}DOTNET_WORK_DIR/${'$'}log.log" "artifacts/${'$'}log.log"

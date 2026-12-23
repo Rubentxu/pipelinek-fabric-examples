@@ -14,7 +14,7 @@ pipeline {
             sh("echo parametro-mode=\$MAQ_MODE")
         }
         stage("reintento") {
-            // FIXTURE: falla en el intento 1 y pasa en el 2. El contador vive
+            // FIXTURE: falla en el intento 1 y pasa en el 2.
             retry(3) {
                 sh("""
                     n=0
@@ -28,7 +28,7 @@ pipeline {
             }
         }
         stage("timeout-cortado") {
-            // FIXTURE: duerme 30 s con un timeout de 2 s. El timeout corta el
+            // FIXTURE: duerme 30 s con un timeout de 2 s; el timeout lo corta.
             catchError(buildResult = "SUCCESS") {
                 timeout(2, "SECONDS") {
                     sh("echo timeout-fixture: durmiendo 30s con timeout de 2s; sleep 30")
@@ -37,7 +37,7 @@ pipeline {
             sh("echo timeout-fixture-continued")
         }
         stage("fallo-controlado") {
-            // Con MAQ_FAIL=false no hace nada; con true sale con código 1 a
+            // Con MAQ_FAIL=false no hace nada; con true sale con código 1.
             sh("echo fallo-controlado-flag=\$MAQ_FAIL; if [ \"\$MAQ_FAIL\" = \"true\" ]; then echo fallo-controlado-on-purpose >&2; exit 1; fi; echo fallo-controlado=skipped-flag-false")
         }
     }

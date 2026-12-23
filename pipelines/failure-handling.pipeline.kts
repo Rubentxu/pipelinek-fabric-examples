@@ -131,7 +131,7 @@ pipeline {
         stage("timeout-fixture") {
             val reason = reasonToSkip("timeout-fixture")
             if (reason != null) sh("echo timeout-fixture=NOT_RUN reason=$reason") else {
-                // FIXTURE: the step sleeps for ten times its timeout. The timeout kills it and
+                // FIXTURE: sleeps ten times its timeout; catchError folds the timeout failure.
                 catchError {
                     timeout(timeoutSeconds, "SECONDS") {
                         sh("echo timeout-fixture: sleeping past the timeout of ${timeoutSeconds}s; sleep ${timeoutSeconds * 10}")

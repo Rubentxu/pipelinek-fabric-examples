@@ -44,7 +44,7 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    // Runs the maven goals of a suite, stages surefire's real XML under `junit-reports/<suite>`,
+    // Runs a maven suite and stages surefire's real XML under junit-reports/<suite>.
     fun suiteScript(suite: String, mavenArgs: String): String = bash("""
         set -eu
         $loadEnv
@@ -82,7 +82,7 @@ pipeline {
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val head = bash("""
                 set -eu
                 mkdir -p ${shellQuoted(workDir)}
@@ -110,8 +110,6 @@ pipeline {
                 rm -rf project
                 git clone --quiet "§PR_SOURCE_URL" project
                 cd project
-                # The change under review: a ref (refs/pull/<n>/head or a branch) when the run names
-                # one, the pinned commit otherwise. The commit that is held is printed and checked.
                 if [ -n "§PR_REF" ]; then
                   git fetch --quiet origin "§PR_REF"
                   git -c advice.detachedHead=false checkout --quiet FETCH_HEAD
@@ -129,8 +127,6 @@ pipeline {
                 workspace="§PWD"
                 cd "§PR_WORK_DIR/project"
                 mkdir -p "§workspace/artifacts"
-                # What the change touches is measured against the base it will merge into. Without a
-                # declared base there is nothing to compare with, and the report says so.
                 if [ -n "§PR_BASE_COMMIT" ]; then
                   git fetch --quiet origin "§PR_BASE_COMMIT" || true
                   git diff --name-only "§PR_BASE_COMMIT"...HEAD > "§workspace/artifacts/changed-files.txt"

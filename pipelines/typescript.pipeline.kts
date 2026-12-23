@@ -87,17 +87,12 @@ pipeline {
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
-                # A relative work directory is anchored at the workspace root, where env.sh is
-                # sourced: anchored only there, the stages that cd into the project still find
-                # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}TS_WORK_DIR" in
                   ''|/*) ;;
                   *) TS_WORK_DIR="${'$'}PWD/${'$'}TS_WORK_DIR"; export TS_WORK_DIR ;;
                 esac
-                # The build keeps its home in the work directory: the root of the image is read-only,
-                # and an npm that wrote its cache under the home of the user would fail there.
                 export HOME="${'$'}TS_WORK_DIR/home"
                 export npm_config_cache="${'$'}TS_WORK_DIR/home/.npm"
             """.trimIndent()
@@ -141,8 +136,6 @@ pipeline {
                   exit 1
                 fi
                 echo source-commit=${'$'}(git rev-parse HEAD)
-                # The lockfile is the pin of the toolchain. Without it, npm ci has nothing to be
-                # reproducible against, and a run would resolve whatever the registry serves today.
                 test -f package-lock.json
                 if ! npm ci --no-audit --no-fund > "${'$'}TS_WORK_DIR/install.log" 2>&1; then
                   tail -40 "${'$'}TS_WORK_DIR/install.log"
@@ -151,11 +144,6 @@ pipeline {
                 echo install=ok
                 cat > "${'$'}TS_WORK_DIR/summary.sh" <<'HELPER'
                 #!/bin/sh
-                # The totals of a vitest log: the passed, the failed and the skipped. The line of
-                # the totals is the one that begins, after its padding, with the word Tests; the
-                # line of every file carries a duration and never matches this shape. Vitest paints
-                # its summary with ANSI codes even when the log is a file, so the codes come off
-                # before the line is read: a parser of colors would find nothing to parse.
                 log="${'$'}1"
                 line=${'$'}(sed -E 's/\x1b\[[0-9;]*m//g' "${'$'}log" | grep -E '^[[:space:]]*Tests[[:space:]]+[0-9]' | tail -1)
                 if [ -z "${'$'}line" ]; then
@@ -300,8 +288,6 @@ pipeline {
                   echo "the run of the coverage wrote no lcov report" >&2
                   exit 1
                 fi
-                # The line coverage is the sum of the lines hit over the sum of the lines found,
-                # not the mean of per-file percents: a small file would weigh as much as a big one.
                 counts=${'$'}(awk -F: '/^LF:/{found+=${'$'}2} /^LH:/{hit+=${'$'}2} END{if (found==0) {exit 1} print hit, found}' "${'$'}lcov")
                 if [ -z "${'$'}counts" ]; then
                   echo "the report of the coverage holds no line" >&2
@@ -330,8 +316,6 @@ pipeline {
                   echo containers-suite=NOT_RUN reason=no-container-engine
                 else
                   cd "${'$'}TS_WORK_DIR/project"
-                  # The context holds only what the image needs: the tree of node_modules of the
-                  # development install would be packed into the daemon for nothing.
                   context="${'$'}TS_WORK_DIR/container-context"
                   rm -rf "${'$'}context"
                   mkdir -p "${'$'}context"
@@ -370,8 +354,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}TS_WORK_DIR/project"
-                # The bundle is the shape the image carries: the artifact of the build, the manifest
-                # of the package and only the dependencies of the runtime.
                 bundle="${'$'}TS_WORK_DIR/bundle"
                 rm -rf "${'$'}bundle"
                 mkdir -p "${'$'}bundle/app"
@@ -409,8 +391,6 @@ pipeline {
                 insecure=""
                 if [ "${'$'}TS_REGISTRY_INSECURE" = true ]; then insecure="--insecure"; fi
                 image="${'$'}TS_PUSH_REGISTRY/${'$'}TS_IMAGE_REPOSITORY:${'$'}TS_IMAGE_TAG"
-                # The layer is the bundle of the package stage: the base must be an image with the
-                # node runtime, because this pipeline installs nothing inside the image at run.
                 crane append ${'$'}insecure -b "${'$'}TS_BASE_IMAGE" -f "${'$'}TS_WORK_DIR/app.tar" -t "${'$'}image"
                 echo published-digest=${'$'}(crane digest ${'$'}insecure "${'$'}image")
             """.trimIndent()))

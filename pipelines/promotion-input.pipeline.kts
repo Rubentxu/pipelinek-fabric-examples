@@ -52,7 +52,7 @@ pipeline {
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
     val kubeconfig = dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("promo-kubeconfig", "PROMO_KUBECONFIG")
 
-    // Deploys the image BY DIGEST into the namespace, waits for it and smoke-tests it. An ephemeral
+    // Deploys the image BY DIGEST into the namespace and waits for the rollout.
     fun deployScript(environment: String, namespaceExpr: String, ephemeral: Boolean): String = bash("""
         set -eu
         $loadEnv

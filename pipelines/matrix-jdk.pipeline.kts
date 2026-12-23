@@ -107,7 +107,7 @@ pipeline {
                 echo source-commit=§(git rev-parse HEAD) releases=§MATRIX_RELEASES profile=§MATRIX_PROFILE
             """))
         }
-        // A stage holds either a parallel body or steps, never both: the cells are one stage and
+        // A stage holds either a parallel body or steps, never both.
         stage("matrix") {
             val reason = reasonToSkip("matrix")
             if (reason != null) {

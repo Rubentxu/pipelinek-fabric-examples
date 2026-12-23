@@ -73,8 +73,6 @@ pipeline {
                 mkdir -p "§REL_WORK_DIR/home"
                 cd "§REL_WORK_DIR"
                 rm -rf project
-                # The history is part of the input: the changelog is read from it and the tags decide
-                # whether the version is free.
                 git clone --quiet "§REL_SOURCE_URL" project
                 cd project
                 git -c advice.detachedHead=false checkout --quiet "§REL_SOURCE_COMMIT"
@@ -194,8 +192,6 @@ pipeline {
                 $loadEnv
                 workspace="§PWD"
                 cd "§REL_WORK_DIR/project"
-                # The inventory of the LOCK, frozen and without the dev group, so the SBOM names what
-                # ships and not what the build used. The generator is pinned by REL_SBOM_TOOL.
                 uv export --frozen --no-dev --no-emit-project --no-hashes --package app > "§REL_WORK_DIR/requirements.lock.txt" 2> "§REL_WORK_DIR/sbom.log" || { tail -40 "§REL_WORK_DIR/sbom.log"; exit 1; }
                 mkdir -p "§workspace/artifacts"
                 uvx --from "§REL_SBOM_TOOL" cyclonedx-py requirements "§REL_WORK_DIR/requirements.lock.txt" --of JSON -o "§workspace/artifacts/sbom.cdx.json" >> "§REL_WORK_DIR/sbom.log" 2>&1 || { tail -40 "§REL_WORK_DIR/sbom.log"; exit 1; }

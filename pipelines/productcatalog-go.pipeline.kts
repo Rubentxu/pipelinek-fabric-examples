@@ -86,19 +86,12 @@ pipeline {
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
-                # A relative work directory is anchored at the workspace root, where env.sh is
-                # sourced: anchored only there, the stages that cd into the project still find
-                # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}GO_WORK_DIR" in
                   ''|/*) ;;
                   *) GO_WORK_DIR="${'$'}PWD/${'$'}GO_WORK_DIR"; export GO_WORK_DIR ;;
                 esac
-                # The build keeps its caches in the work directory: the root of the image is
-                # read-only, and a go that downloaded its modules under the home of the user would
-                # fail there. GOTOOLCHAIN=local is part of the same promise: the compiler is the
-                # one the manifest names, and go must not fetch another to satisfy go.mod.
                 export HOME="${'$'}GO_WORK_DIR/home"
                 export GOCACHE="${'$'}GO_WORK_DIR/gocache"
                 export GOMODCACHE="${'$'}GO_WORK_DIR/gomodcache"
@@ -146,17 +139,10 @@ pipeline {
                   exit 1
                 fi
                 echo source-commit=${'$'}(git rev-parse HEAD)
-                # The bounded slice is a Go module of its own; if the commit does not hold it, the
-                # counts below would describe some other tree, and this run has no evidence to give.
                 test -f "${'$'}GO_SERVICE_DIR/go.mod"
                 echo slice=${'$'}GO_SERVICE_DIR
                 cat > "${'$'}GO_WORK_DIR/summary.sh" <<'HELPER'
                 #!/bin/sh
-                # The counts of a go test -v log: the tests, the failures, the errors and the skipped.
-                # The --- lines count top-level tests (a subtest's line is indented, so it belongs to
-                # its parent), and a [build failed] or [setup failed] package is an error no test line
-                # reports. A log with none of the four says nothing about the tests, and that is not
-                # a verdict a stage may read as green.
                 log="${'$'}1"
                 tests=${'$'}(grep -cE '^--- PASS:' "${'$'}log" || true)
                 failures=${'$'}(grep -cE '^--- FAIL:' "${'$'}log" || true)
@@ -202,8 +188,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                # -v keeps the package verdicts (the ok/FAIL lines) and adds the per-test ones (the
-                # --- lines), so a package whose suite ran zero tests cannot read as a pass.
                 if ! go test -v ./... > "${'$'}GO_WORK_DIR/unit.log" 2>&1; then
                   tail -40 "${'$'}GO_WORK_DIR/unit.log"
                   exit 1
@@ -225,8 +209,6 @@ pipeline {
             sh(stageOrSkip("race", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # The race detector is cgo: without a C compiler the suite cannot even link, and a
-                # stage that pretended to have run it would certify a binary that was never built.
                 if ! command -v gcc > /dev/null 2>&1 && ! command -v clang > /dev/null 2>&1; then
                   echo race=NOT_RUN reason=no-c-compiler-for-the-race-detector
                   exit 0
@@ -254,17 +236,11 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                # The service package alone, not ./...: genproto is generated protobuf whose zero
-                # coverage would drag the measured number to noise, and a floor on it protects no
-                # hand-written line.
                 if ! go test -coverprofile="${'$'}GO_WORK_DIR/coverage.out" . > "${'$'}GO_WORK_DIR/coverage.log" 2>&1; then
                   tail -40 "${'$'}GO_WORK_DIR/coverage.log"
                   exit 1
                 fi
                 total=${'$'}(go tool cover -func="${'$'}GO_WORK_DIR/coverage.out" | tail -1)
-                # The percent is the last field of the total line ("total: (statements) 11.1%").
-                # Anything that is not a number refuses the stage: a comparison with a broken
-                # value answers "not less" in the shell and would read a parsing failure as green.
                 percent=${'$'}(echo "${'$'}total" | awk '{print ${'$'}NF}' | tr -d '%')
                 case "${'$'}percent" in
                   ''|*[!0-9.]*|*.*.*)
@@ -290,8 +266,6 @@ pipeline {
                   echo containers=NOT_RUN reason=no-container-engine
                   exit 0
                 fi
-                # The rebuild is opt-in by digest: an image named by tag would move under the run,
-                # and a toolchain nobody declared is not the one this reference measured with.
                 if [ -z "${'$'}GO_OCI_TOOLCHAIN_IMAGE" ]; then
                   echo containers=NOT_RUN reason=oci-toolchain-image-not-declared
                   exit 0
@@ -301,8 +275,6 @@ pipeline {
                   *) echo containers=NOT_RUN reason=oci-toolchain-image-not-pinned-by-digest; exit 0 ;;
                 esac
                 cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                # The caches the quick stages filled are mounted, not re-downloaded: the rebuild
-                # must describe the same module bytes the host build described.
                 if ! docker run --rm \
                     -v "${'$'}PWD":/src -w /src \
                     -v "${'$'}GO_WORK_DIR/gomodcache":/go/pkg/mod \
@@ -326,10 +298,6 @@ pipeline {
                 fi
                 mkdir -p "${'$'}GO_WORK_DIR/bin"
                 go build -trimpath -o "${'$'}GO_WORK_DIR/bin/productcatalogservice" . >> "${'$'}GO_WORK_DIR/package.log" 2>&1
-                # The binary embeds the module graph it was built with: go version -m reads that
-                # graph back as an auditable inventory. The project ships no SBOM generator, and
-                # naming an unpinned external one would put an unmeasured supply chain inside the
-                # reference.
                 go version -m "${'$'}GO_WORK_DIR/bin/productcatalogservice" > "${'$'}GO_WORK_DIR/module-inventory.txt"
                 test -s "${'$'}GO_WORK_DIR/module-inventory.txt"
                 ls -l "${'$'}GO_WORK_DIR/bin/productcatalogservice"
@@ -341,9 +309,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 mkdir -p artifacts
-                # A suite that reported NOT_RUN leaves no log behind: the artifact set says what
-                # ran, and copying a missing file as a green lie is exactly what this pipeline is
-                # here to refuse.
                 for log in quality unit race coverage; do
                   if [ -f "${'$'}GO_WORK_DIR/${'$'}log.log" ]; then
                     cp "${'$'}GO_WORK_DIR/${'$'}log.log" "artifacts/${'$'}log.log"
@@ -366,9 +331,6 @@ pipeline {
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
                 image="${'$'}GO_PUSH_REGISTRY/${'$'}GO_IMAGE_REPOSITORY:${'$'}GO_IMAGE_TAG"
-                # The service ships its own Dockerfile and pins its builder by digest, so the
-                # published image is built from the same source the quick profile compiled — not
-                # layered onto a base the operator has to name.
                 if ! docker build --tag "${'$'}image" . > "${'$'}GO_WORK_DIR/publish.log" 2>&1; then
                   tail -40 "${'$'}GO_WORK_DIR/publish.log"
                   exit 1
@@ -378,7 +340,7 @@ pipeline {
             """.trimIndent()))
         }
         stage("manifests") {
-            // The staging deployment keeps the upstream promises of the service: it runs as a
+            // The staging deployment keeps the upstream promises of the service.
             sh(stageOrSkip("manifests", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
@@ -454,7 +416,7 @@ pipeline {
                 sh("echo deliver=NOT_RUN reason=$reason")
             } else {
                 withCredentials(dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("productcatalog-go-staging-kubeconfig", "E2E_KUBECONFIG")) {
-                    // The rollout only completes when the gRPC readiness probe passes against the
+                    // The rollout completes only when the gRPC readiness probe passes.
                     sh("""
                         set -eu
                         . ${shellQuoted("$workDir/env.sh")}

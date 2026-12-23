@@ -63,12 +63,8 @@ pipeline {
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
-                # The artifacts go under the work directory, not under whatever cargo config the
-                # worker happens to bring: the package stage reads the release binary from a path
-                # this script can name, and a worker whose scratch is memory must not be measured
-                # by the size of the dependency tree.
                 export CARGO_TARGET_DIR="${'$'}RS_WORK_DIR/target"
             """.trimIndent()
             sh("""
@@ -108,14 +104,9 @@ pipeline {
                   exit 1
                 fi
                 echo source-commit=${'$'}(git rev-parse HEAD)
-                # The lockfile of the examples workspace is the pin of the dependencies. Without it,
-                # cargo --locked has nothing to be reproducible against, and a run would resolve
-                # whatever crates.io serves today.
                 test -f "${'$'}RS_WORKSPACE_DIR/Cargo.lock"
                 if command -v cargo >/dev/null 2>&1; then
                   echo cargo-version=${'$'}(cargo --version)
-                  # The toolchain of the manifest is the version the reference was certified with,
-                  # not a gate: a mismatch is reported, because the suite really ran either way.
                   rustc_actual=${'$'}(rustc -V 2>/dev/null || echo none)
                   case "${'$'}rustc_actual" in
                     *"${'$'}RS_TOOLCHAIN"*) ;;
@@ -126,12 +117,6 @@ pipeline {
                 fi
                 cat > "${'$'}RS_WORK_DIR/summary.sh" <<'HELPER'
                 #!/bin/sh
-                # The totals of a cargo test log: the line of the totals is
-                # "test result: ok. N passed; M failed; K ignored;", and cargo prints it once per
-                # test binary and again for the doc tests, so the totals of the suite are the sum
-                # of every line, not the last one. Cargo paints the codes even when the log is a
-                # file (the stage passes --color=never, and the stripper stays for a log that
-                # ignored it): a parser of colors would find nothing to parse.
                 log="${'$'}1"
                 sed -E 's/\x1b\[[0-9;]*m//g' "${'$'}log" | awk '
                 /^test result:/ {
@@ -261,10 +246,6 @@ pipeline {
                 if [ -z "${'$'}engine" ]; then
                   echo containers-suite=NOT_RUN reason=no-container-engine
                 else
-                  # The smoke builds the crate inside the image, on the pinned source, instead of
-                  # copying the binary the worker compiled: the libc of the worker and the libc of
-                  # the base image of a reference run are not the same system, and a smoke that
-                  # dies of that says nothing about the application.
                   context="${'$'}RS_WORK_DIR/container-context"
                   rm -rf "${'$'}context"
                   mkdir -p "${'$'}context"
@@ -273,19 +254,12 @@ pipeline {
                 FROM ${'$'}{RS_BUILD_IMAGE:-rust:${'$'}RS_TOOLCHAIN}
                 WORKDIR /src
                 COPY . /src
-                # The build of the image ignores the target directory of the worker that packed
-                # the context, and lands its binary where this image can find it.
                 ENV CARGO_TARGET_DIR=/build/target
                 RUN cd /src/${'$'}{RS_WORKSPACE_DIR} && cargo build --release -p ${'$'}{RS_CRATE} --locked --color=never
                 EXPOSE ${'$'}{RS_APP_PORT:-3000}
                 CMD ["/build/target/release/${'$'}{RS_CRATE}"]
                 CONTAINER
                   image=${'$'}("${'$'}engine" build -q -f "${'$'}context/Containerfile" "${'$'}context")
-                  # The example binds, upstream and at its source, to the loopback of the machine
-                  # that runs it: a mapped port never reaches that server, and the host network of
-                  # a shared worker collides with whatever already listens on its 3000. So the
-                  # smoke brings up the server and the probe inside the container's own namespace,
-                  # where the answer belongs to this application alone.
                   probe_cmd="command -v curl >/dev/null 2>&1 || echo NO_CURL_IN_IMAGE; /build/target/release/${'$'}{RS_CRATE} & sleep 1; curl -s -m 10 --retry 20 --retry-connrefused --retry-delay 1 -X POST -H 'Content-Type: application/json' --data '{\"probe\":\"fref19\"}' http://127.0.0.1:${'$'}{RS_APP_PORT:-3000}/"
                   response=${'$'}("${'$'}engine" run --rm "${'$'}image" sh -c "${'$'}probe_cmd" 2>&1)
                   "${'$'}engine" rmi "${'$'}image" > /dev/null
@@ -304,8 +278,6 @@ pipeline {
             sh(stageOrSkip("package", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                # The bundle is the shape the image carries: the binary of the release stage, and
-                # beside it the lockfile, the provenance of what the binary was linked from.
                 bundle="${'$'}RS_WORK_DIR/bundle"
                 rm -rf "${'$'}bundle"
                 mkdir -p "${'$'}bundle/app"
@@ -326,8 +298,6 @@ pipeline {
                 mkdir -p artifacts
                 # The lockfile is the provenance of the dependencies: it says what --locked built.
                 cp "${'$'}RS_WORK_DIR/project/${'$'}RS_WORKSPACE_DIR/Cargo.lock" artifacts/Cargo.lock
-                # The log of the suite is the evidence behind the totals: cargo writes no junit on
-                # its own, and a suite that reported NOT_RUN leaves no log behind.
                 if [ -f "${'$'}RS_WORK_DIR/test.log" ]; then
                   cp "${'$'}RS_WORK_DIR/test.log" artifacts/cargo-test.log
                   echo artifact-testlog=${'$'}(sha256sum artifacts/cargo-test.log | cut -d' ' -f1)
@@ -347,9 +317,6 @@ pipeline {
                 insecure=""
                 if [ "${'$'}RS_REGISTRY_INSECURE" = true ]; then insecure="--insecure"; fi
                 image="${'$'}RS_PUSH_REGISTRY/${'$'}RS_IMAGE_REPOSITORY:${'$'}RS_IMAGE_TAG"
-                # The layer is the bundle of the package stage: the base must be a runtime image
-                # whose libc is at least the one the worker linked against, because this pipeline
-                # installs nothing inside the image at run.
                 crane append ${'$'}insecure -b "${'$'}RS_BASE_IMAGE" -f "${'$'}RS_WORK_DIR/app.tar" -t "${'$'}image"
                 echo published-digest=${'$'}(crane digest ${'$'}insecure "${'$'}image")
             """.trimIndent()))
@@ -446,10 +413,6 @@ pipeline {
                         set -eu
                         . ${shellQuoted("$workDir/env.sh")}
                         base="http://${'$'}RS_STAGING_SERVICE.${'$'}RS_STAGING_NAMESPACE.svc.cluster.local:${'$'}RS_APP_PORT"
-                        # The route of the example answers POST with a JSON body and only POST:
-                        # the echo of the probe is the proof that the deployed image runs this
-                        # application. A client that cannot set the content type (a plain wget
-                        # form, for one) gets 415 and says nothing about the deployment.
                         echo_probe=${'$'}(curl -s -m 10 --retry 20 --retry-connrefused --retry-delay 1 -X POST -H "Content-Type: application/json" --data '{"probe":"staging"}' "${'$'}base/")
                         echo probe-echo=${'$'}echo_probe
                         case "${'$'}echo_probe" in *'"probe"'*) ;; *) echo "the application answered without the echo of the probe" >&2; exit 1 ;; esac

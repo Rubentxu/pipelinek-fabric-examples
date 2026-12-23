@@ -64,7 +64,7 @@ pipeline {
             """))
         }
         stage("tests") {
-            // The suite runs inside `retry`: an attempt that fails is run again, and every attempt
+            // The suite runs inside retry: a failed attempt runs again.
             val reason = reasonToSkip("tests")
             if (reason != null) {
                 sh("echo tests=NOT_RUN reason=$reason")

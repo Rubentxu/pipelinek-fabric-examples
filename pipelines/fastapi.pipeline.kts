@@ -17,10 +17,7 @@ pipeline {
         string("FASTAPI_DATABASE_URL", required = false)
     }
 
-    // The variables the shell stages read. They are written to `env.sh` by the first stage.
-    // The private app values (the signing key and the superuser password) are deliberately
-    // absent: `env.sh` persists in the work directory, so a real value copied there would
-    // outlive the run. They are bound per consuming stage instead (see `appEnvExports`).
+    // Private app values are absent here: env.sh persists, so they bind per stage instead.
     val exportedVariables = listOf(
         "FASTAPI_PROFILE",
         "FASTAPI_WORK_DIR",
@@ -88,12 +85,7 @@ pipeline {
         "export $name=${shellQuoted(env(name) ?: "")}"
     }
 
-    // The application settings the project needs to import `app.core.config`.
-    // SECRET_KEY and FIRST_SUPERUSER_PASSWORD resolve inside the step process only:
-    // developer/real-ci bind them from the credential store (the consuming stages
-    // wrap their steps in `withCredentials`), and quick runs unbound, so the shell
-    // falls back to ephemeral scaffolding literals. Neither path writes the values
-    // to `env.sh` or any other persistent file.
+    // App settings; the secrets resolve inside the step process only, never in env.sh.
     val appEnvExports = """
         export FASTAPI_ENV=development
         export PROJECT_NAME="${'$'}FASTAPI_PROJECT_NAME"
@@ -109,24 +101,19 @@ pipeline {
         ( cd "${'$'}FASTAPI_WORK_DIR/project" && uv run python "${'$'}FASTAPI_WORK_DIR/db-check.py" "${'$'}FASTAPI_DATABASE_URL" ) || db_status=${'$'}?
     """.trimIndent()
 
-    // Multi-line fragments are substituted after the template is trimmed, never interpolated before
+    // Multi-line fragments are substituted after trimming, never interpolated before it.
     fun withFragments(script: String): String = script
         .replace("APP_ENV_EXPORTS", appEnvExports)
         .replace("DB_IS_REACHABLE", dbIsReachable)
 
     stages {
         stage("prepare") {
-            // The export lines are interpolated after the template is trimmed: trimIndent would
+            // Export lines are interpolated after trimming, so trimIndent cannot reindent them.
             val envFile = exportLines() + "\n" + """
-                # A relative work directory is anchored at the workspace root, where env.sh is
-                # sourced: anchored only there, the stages that cd into the project still find
-                # the files prepare wrote instead of looking under the checkout.
                 case "${'$'}FASTAPI_WORK_DIR" in
                   ''|/*) ;;
                   *) FASTAPI_WORK_DIR="${'$'}PWD/${'$'}FASTAPI_WORK_DIR"; export FASTAPI_WORK_DIR ;;
                 esac
-                # The build keeps its home in the work directory: the root of the image is read-only,
-                # and a uv that downloaded its Python under the home of the user would fail there.
                 export HOME="${'$'}FASTAPI_WORK_DIR/home"
                 export UV_CACHE_DIR="${'$'}FASTAPI_WORK_DIR/uv-cache"
             """.trimIndent()
@@ -174,9 +161,6 @@ pipeline {
                 echo lockfile=present
                 cat > "${'$'}FASTAPI_WORK_DIR/summary.sh" <<'HELPER'
                 #!/bin/sh
-                # The counts of a pytest terminal summary: the tests, the failures, the errors and the
-                # skipped. The word alone marks the kind; pytest drops a count that is zero, and the line
-                # "no tests ran" is caught by the total being zero. Singular or plural, the number leads.
                 log="${'$'}1"
                 line=${'$'}(grep -E '^=+ .+ in [0-9.]+s? =+$' "${'$'}log" | tail -1)
                 if [ -z "${'$'}line" ]; then
@@ -195,8 +179,6 @@ pipeline {
                 HELPER
                 chmod +x "${'$'}FASTAPI_WORK_DIR/summary.sh"
                 cat > "${'$'}FASTAPI_WORK_DIR/db-check.py" <<'DBCHECK'
-                # A TCP probe of the database the run declares: the driver answers more politely than
-                # a half-open port, but what these stages need first is something listening there.
                 import socket
                 import sys
                 import urllib.parse
@@ -219,8 +201,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 cd "${'$'}FASTAPI_WORK_DIR/project"
-                # The locked sync or nothing: a drift between the manifest of dependencies and the
-                # versions installed here would make every count below belong to an unnamed build.
                 if ! uv sync --frozen > "${'$'}FASTAPI_WORK_DIR/quality.log" 2>&1; then
                   tail -40 "${'$'}FASTAPI_WORK_DIR/quality.log"
                   exit 1
@@ -241,9 +221,6 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 mkdir -p "${'$'}FASTAPI_WORK_DIR/nodb-tests"
-                # The no-DB contract of the reference, in the project's own venv: hashing, access
-                # tokens and reset tokens, straight from app.core.security and app.utils. They fail
-                # when those modules break, and they need no database to prove it.
                 cat > "${'$'}FASTAPI_WORK_DIR/nodb-tests/test_fastapi_reference.py" <<'TESTS'
                 import jwt
                 import pytest
@@ -310,8 +287,7 @@ pipeline {
                 fi
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
             """.trimIndent()))
-            // developer/real-ci bind the app secrets from the credential store for this
-            // step only; quick runs unbound and the shell fragment uses ephemeral values.
+            // developer/real-ci bind the app secrets for this step only; quick runs unbound.
             if (reasonToSkip("unit") == null && activeProfile != "quick") {
                 withCredentials(listOf(
                     dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
@@ -343,8 +319,6 @@ pipeline {
                 DB_IS_REACHABLE
                 if [ "${'$'}db_status" != "0" ]; then
                   mkdir -p "${'$'}workspace/junit-reports/integration"
-                  # La etapa no corre, pero la publicacion declarada necesita su informe: un
-                  # testsuite de cero tests declara que no corrio nada, no inventa un resultado.
                   printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<testsuite name="integration" tests="0" failures="0" errors="0" skipped="0" time="0"/>' > "${'$'}workspace/junit-reports/integration/junit.xml"
                   echo integration=NOT_RUN reason=no-database-reachable
                   exit 0
@@ -451,9 +425,6 @@ pipeline {
                   tail -40 "${'$'}FASTAPI_WORK_DIR/package.log"
                   exit 1
                 fi
-                # The inventory of the lock, frozen and without the dev group: the project ships no
-                # CycloneDX generator, and naming an unpinned external one would put an unmeasured
-                # supply chain inside the reference. The requirements export is auditable as it stands.
                 if ! uv export --frozen --no-dev --no-emit-project --package app > dist/requirements.sbom.txt 2> "${'$'}FASTAPI_WORK_DIR/sbom.log"; then
                   tail -40 "${'$'}FASTAPI_WORK_DIR/sbom.log"
                   exit 1
@@ -524,10 +495,10 @@ pipeline {
                   echo artifact-coverage=${'$'}(sha256sum artifacts/coverage.xml | cut -d' ' -f1)
                 fi
             """.trimIndent()))
- // No `archiveArtifacts` here: the junit reports are published to the object
+            // No archiveArtifacts here: the JUnit reports publish through the object lane in post.
         }
         stage("publish") {
-            // No `--insecure` flag beside crane's in PetClinic: docker's TLS policy for a registry is
+            // Docker push carries no --insecure flag, unlike crane in PetClinic.
             sh(stageOrSkip("publish", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
@@ -643,7 +614,7 @@ pipeline {
 
     post {
         always {
- // The object-lane publication of the real JUnit reports. The step is
+            // Object-lane publication of the real JUnit reports.
             publishJUnitReports("junit-reports/*/junit.xml", required = false)
         }
     }
