@@ -1,7 +1,5 @@
 // The pull-request pipeline: what a Jenkins multibranch job runs for a branch or a pull request.
 
-import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
-
 pipeline {
     val exportedVariables = listOf(
         "PR_PROFILE", "PR_WORK_DIR", "PR_SOURCE_URL", "PR_SOURCE_COMMIT", "PR_REF", "PR_BASE_COMMIT",
@@ -44,40 +42,17 @@ pipeline {
 
     val loadEnv = ". ${shellQuoted("$workDir/env.sh")}"
 
-    // Runs a maven suite and stages surefire's real XML under junit-reports/<suite>.
+    // Runs a maven suite direct: its output is the console log seen live while it
+    // runs, only the exit status is echoed, and the native publication in the unit
+    // stage renders the verdict over the XML the suite wrote. Nothing here reads
+    // the log back, counts tests or aggregates reports.
     fun suiteScript(suite: String, mavenArgs: String): String = bash("""
         set -eu
         $loadEnv
-        workspace="§PWD"
-        mkdir -p "§workspace/junit-reports/$suite"
         cd "§PR_WORK_DIR/project"
         status=0
-        ./mvnw -B -Dmaven.repo.local="§PR_WORK_DIR/m2" $mavenArgs > "§PR_WORK_DIR/$suite.log" 2>&1 || status=§?
-        { echo '<testsuites>'
-          for report in target/surefire-reports/TEST-*.xml; do
-            [ -f "§report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "§report"
-          done
-          echo '</testsuites>'
-        } > "§workspace/junit-reports/$suite/junit.xml"
-        echo junit-report=junit-reports/$suite/junit.xml
-        verdict=§status
-        if [ "§status" != "0" ]; then
-          tail -40 "§PR_WORK_DIR/$suite.log"
-        else
-          totals=§(grep -E '^\[INFO\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+§' "§PR_WORK_DIR/$suite.log" | tail -1 || true)
-          echo "$suite-totals=§{totals:-none}"
-          case "§totals" in *"Tests run: 0,"*|"") verdict=1 ;; esac
-        fi
-        echo "§verdict" > "§workspace/junit-reports/$suite/verdict"
-    """)
-
-    // The last step of a suite's stage: the verdict the marker carries decides the stage.
-    fun replayVerdict(suite: String): String = bash("""
-        set -eu
-        verdict=§(cat "junit-reports/$suite/verdict" 2>/dev/null || echo no-verdict)
-        [ "§verdict" != "no-verdict" ] || { echo "the $suite suite left no verdict" >&2; exit 1; }
-        [ "§verdict" = "0" ] || { echo "the $suite suite failed: its XML is junit-reports/$suite/junit.xml" >&2; exit 1; }
-        echo $suite=ok
+        ./mvnw -B -ntp -Dmaven.repo.local="§PR_WORK_DIR/m2" $mavenArgs || status=§?
+        echo "$suite-maven-status=§status"
     """)
 
     stages {
@@ -139,15 +114,14 @@ pipeline {
         }
         stage("unit") {
             sh(stageOrSkip("unit", suiteScript("unit", "test -Dtest='!*IntegrationTests,!MySqlIntegrationTests,!PostgresIntegrationTests' -DfailIfNoTests=false")))
-            if (reasonToSkip("unit") == null) junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
-            sh(stageOrSkip("unit", replayVerdict("unit")))
+            if (reasonToSkip("unit") == null) publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
         }
         stage("package") {
             sh(stageOrSkip("package", bash("""
                 set -eu
                 $loadEnv
                 cd "§PR_WORK_DIR/project"
-                ./mvnw -B -q -Dmaven.repo.local="§PR_WORK_DIR/m2" -DskipTests package > "§PR_WORK_DIR/package.log" 2>&1 || { tail -40 "§PR_WORK_DIR/package.log"; exit 1; }
+                ./mvnw -B -ntp -Dmaven.repo.local="§PR_WORK_DIR/m2" -DskipTests package
                 ls -l target/*.jar
             """)))
         }
