@@ -1,7 +1,5 @@
 // The promotion pipeline: dev, then staging, then production, each step behind a human approval.
 
-import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
-
 pipeline {
     val exportedVariables = listOf(
         "PROMO_PROFILE", "PROMO_WORK_DIR", "PROMO_SOURCE_URL", "PROMO_SOURCE_COMMIT", "PROMO_APP_PORT",
@@ -111,29 +109,19 @@ pipeline {
             """))
         }
         stage("unit") {
+            // Maven runs direct, so its output is the console log seen live while the
+            // suite runs; only the exit status is echoed, and the native publication
+            // below renders the verdict over the XML the suite wrote. A red suite
+            // fails this stage here, so no promotion follows it.
             sh(stageOrSkip("unit", bash("""
                 set -eu
                 $loadEnv
-                workspace="§PWD"
-                mkdir -p "§workspace/junit-reports/unit"
                 cd "§PROMO_WORK_DIR/project"
                 status=0
-                ./mvnw -B -Dmaven.repo.local="§PROMO_WORK_DIR/m2" test -Dtest='!*IntegrationTests,!MySqlIntegrationTests,!PostgresIntegrationTests' -DfailIfNoTests=false > "§PROMO_WORK_DIR/unit.log" 2>&1 || status=§?
-                { echo '<testsuites>'
-                  for report in target/surefire-reports/TEST-*.xml; do
-                    [ -f "§report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "§report"
-                  done
-                  echo '</testsuites>'
-                } > "§workspace/junit-reports/unit/junit.xml"
-                [ "§status" = "0" ] || tail -40 "§PROMO_WORK_DIR/unit.log"
-                echo "§status" > "§workspace/junit-reports/unit/verdict"
+                ./mvnw -B -ntp -Dmaven.repo.local="§PROMO_WORK_DIR/m2" test -Dtest='!*IntegrationTests,!MySqlIntegrationTests,!PostgresIntegrationTests' -DfailIfNoTests=false || status=§?
+                echo "unit-maven-status=§status"
             """)))
-            if (reasonToSkip("unit") == null) junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
-            sh(stageOrSkip("unit", bash("""
-                set -eu
-                [ "§(cat junit-reports/unit/verdict 2>/dev/null || echo none)" = "0" ] || { echo "the unit suite failed: promotion stops here" >&2; exit 1; }
-                echo unit=ok
-            """)))
+            if (reasonToSkip("unit") == null) publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
         }
         stage("package") {
             sh(stageOrSkip("package", bash("""
@@ -141,7 +129,7 @@ pipeline {
                 $loadEnv
                 workspace="§PWD"
                 cd "§PROMO_WORK_DIR/project"
-                ./mvnw -B -q -Dmaven.repo.local="§PROMO_WORK_DIR/m2" -DskipTests package > "§PROMO_WORK_DIR/package.log" 2>&1 || { tail -40 "§PROMO_WORK_DIR/package.log"; exit 1; }
+                ./mvnw -B -ntp -Dmaven.repo.local="§PROMO_WORK_DIR/m2" -DskipTests package
                 mkdir -p "§workspace/artifacts"
                 cp target/*.jar "§workspace/artifacts/"
                 echo promoted-artifact=§(sha256sum "§workspace"/artifacts/*.jar | cut -d' ' -f1)
