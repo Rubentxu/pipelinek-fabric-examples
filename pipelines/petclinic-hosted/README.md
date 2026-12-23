@@ -9,12 +9,16 @@ job: recrearlo a mano podía divergir de lo probado.
 
 Ocho etapas sobre spring-petclinic, tal cual las escribe el script vivo:
 `checkout` (clona `main` y registra el commit), `compile`, `unit-tests`
-(suite sin `MySqlIntegrationTests`, JUnit publicado con
-`publishJUnitReports`), `quality-gate` en paralelo (sin secretos obvios en
-el fuente y conteo de informes coherente), `package` (jar fino archivado y
-guardado con `stash`), `stash-restore` (borra `dist`, restaura con
-`unstash` y verifica el SHA-256), `report` (informe HTML publicado) y
-`summary`.
+(suite sin `MySqlIntegrationTests`; Maven directo con el estado capturado y
+JUnit publicado en la propia etapa con
+`publishJUnitReports(..., failOnFailure = true)`, que publica primero y rinde
+el veredicto después, sin conteo en shell ni marcador de veredicto),
+`quality-gate` (sin secretos obvios en el fuente; el conteo de informes que
+vivía aquí se retiró en PKH-974 porque la publicación nativa de `unit-tests`
+ya juzgó los informes), `package` (jar fino archivado y guardado con
+`stash`), `stash-restore` (borra `dist`, restaura con `unstash` y verifica el
+SHA-256), `report` (informe HTML publicado, sin conteos de tests: remite a la
+publicación de `unit-tests`) y `summary`.
 
 ## Qué necesita en alojado
 
@@ -29,15 +33,21 @@ guardado con `stash`), `stash-restore` (borra `dist`, restaura con
   manifiesto de plantillas; la definición necesaria es esa: imagen con el
   toolchain y entorno vacío.
 - Salida de red a `github.com` y Maven Central desde el worker.
-- El spool `/var/lib/pipelinek/spool/petclinic-hosted` escribible por el
-  usuario del worker: ahí van `TMPDIR` y el repo local de Maven.
+- `TMPDIR` y el repo local de Maven bajo `ejemplo-work/` en el workspace del
+  worker (sin rutas externas al worker desde PKH-974); el scratch del
+  workspace debe admitir ese repo.
 
 ## Dos límites medidos que el script ya trae resueltos
 
-- **Tmpfs de 256 MiB del worker.** El scratch de control no admite el repo
-  de Maven ni los temporales de la compilación: por eso todo Maven usa
-  `-Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2` y
-  `TMPDIR` bajo ese spool (medido en PKH-664 y confirmado en PKH-676).
+- **Tmpfs de 256 MiB del worker (antecedente).** El scratch de control no
+  admite el repo de Maven ni los temporales de la compilación: por eso todo
+  Maven usaba un spool externo al workspace (medido en PKH-664 y confirmado
+  en PKH-676). En PKH-974 (U05) esa ruta se retira por mandato de la migración
+  al worker universal: `TMPDIR` y `-Dmaven.repo.local` viven ahora bajo
+  `ejemplo-work/` en el workspace. Esta receta no se ha re-ejercido en vivo
+  sobre el worker antiguo de `fabric-dev` (`NOT_RUN` declarado): si su scratch
+  de workspace fuera ese tmpfs de 256 MiB, hay que darle un scratch de
+  workspace suficiente antes de correrla allí.
 - **Jar fino.** El `package` usa `-Dspring-boot.repackage.skip=true`: el
   artefacto archivado es el jar sin el repackage gordo de Spring Boot. Es
   una decisión de este ejemplo alojado, no del canónico.

@@ -15,7 +15,8 @@ spec:
   fixed:
     # Fijos en el script (etapa checkout), no variables de entorno.
     sourceUrl: https://github.com/spring-projects/spring-petclinic.git
-    # Scratch del worker de alojado: el tmpfs de control es de 256 MiB, así
-    spoolDir: /var/lib/pipelinek/spool/petclinic-hosted
+    # Scratch del worker: temporales y repo local de Maven bajo ejemplo-work
+    # en el workspace (sin rutas externas al worker).
+    workDir: ejemplo-work
     # Jar fino a propósito (-Dspring-boot.repackage.skip=true en package):
     packageJar: thin (sin repackage)

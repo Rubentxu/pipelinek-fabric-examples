@@ -1,7 +1,5 @@
 // The canonical PetClinic Maven pipeline.
 
-import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
-
 pipeline {
     // The parameters the pipeline declares it accepts: the name, the type and the closed set.
     parameters {
@@ -161,45 +159,25 @@ pipeline {
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
                 # (0) Isolate this attempt before Maven runs. Surefire does not clear
                 # target/surefire-reports between invocations, so the previous suite's
-                # TEST-*.xml would be copied below and counted as this suite's (the
-                # 1, 3, 4 reports for 1, 2, 1 tests). Move whatever an earlier suite
-                # or attempt left in the source directory or in the destinations —
-                # never delete it: it stays under stale-reports/ for inspection.
+                # TEST-*.xml would be published below as this suite's (the 1, 3, 4
+                # reports for 1, 2, 1 tests). Move whatever an earlier suite or
+                # attempt left there — never delete it: it stays under
+                # stale-reports/ for inspection.
                 stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/unit"
                 mkdir -p "${'$'}stale_reports"
                 stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
-                destination_index=0
-                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"; do
-                  destination_index=${'$'}((destination_index + 1))
-                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
-                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
-                  fi
-                done
-                mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/unit" "${'$'}workspace/junit-reports/unit"
-                # (1) The suite runs; surefire leaves its TEST-*.xml reports even when tests fail.
+                # (1) The suite runs direct, its status captured: surefire
+                # leaves its TEST-*.xml reports even when tests fail, and the native
+                # publication after this step renders the verdict over them
+                # (failOnFailure), so this script never counts or aggregates XML.
                 suite_status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
-                # (2) The real XML is staged before the verdict is read: publication first. The
-                # per-class surefire files are aggregated into the one report the stage declares,
-                # so any file surefire wrote — however named — is covered by the declaration.
-                for report in "${'$'}PETCLINIC_WORK_DIR/project"/target/surefire-reports/TEST-*.xml; do
-                  if [ -f "${'$'}report" ]; then
-                    cp "${'$'}report" "${'$'}PETCLINIC_WORK_DIR/reports/unit/"
-                    cp "${'$'}report" "${'$'}workspace/junit-reports/unit/"
-                  fi
-                done
-                { echo '<testsuites>'
-                  for report in "${'$'}workspace/junit-reports/unit"/TEST-*.xml; do
-                    [ -f "${'$'}report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "${'$'}report"
-                  done
-                  echo '</testsuites>'
-                } > "${'$'}workspace/junit-reports/unit/junit.xml"
-                echo junit-report=junit-reports/unit/junit.xml
-                # (2b) The JaCoCo HTML is rendered from the execution data the test JVM left, so a
-                # red suite still has its coverage report. The surefire verdict stays the judge:
+                echo unit-maven-status=${'$'}suite_status
+                # (2) The JaCoCo HTML is rendered from the execution data the test JVM left, so a
+                # red suite still has its coverage report. The native publication stays the judge:
                 # a report that cannot be rendered is said, not hidden, and never turns red green.
                 rm -rf "${'$'}workspace/jacoco-html/unit"
                 if ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" jacoco:report \
@@ -210,67 +188,15 @@ pipeline {
                 else
                   echo jacoco-html=NOT_RUN reason=no-execution-data
                 fi
-                # (3) The verdict is read from the XML by structure (python3), never from the log.
-                xml_present=no
-                for report in "${'$'}PETCLINIC_WORK_DIR/reports/unit"/TEST-*.xml; do
-                  [ -f "${'$'}report" ] && xml_present=yes
-                done
-                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/unit" <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  try:
-                    root = ET.parse(path).getroot()
-                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                      raise ValueError('root is not testsuite: ' + root.tag)
-                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  except Exception as exc:
-                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
-                    sys.exit(1)
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print(*totals)
-                PY
-                ) || xml_counts=invalid
-                verdict=0
-                if [ "${'$'}suite_status" != "0" ]; then
-                  echo "Maven failed. See the preceding output." >&2
-                  verdict=1
-                elif [ "${'$'}xml_counts" = "invalid" ]; then
-                  echo "the unit suite report is not readable XML" >&2
-                  verdict=1
-                elif [ "${'$'}xml_present" = "no" ]; then
-                  echo "the unit suite wrote no surefire XML" >&2
-                  verdict=1
-                else
-                  set -- ${'$'}xml_counts
-                  echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
-                    verdict=1
-                  fi
-                fi
-                echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
             """.trimIndent()))
             if (reasonToSkip("unit") == null) {
-                junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
-                // The controller counts the suite from the archived TEST-*.xml; `junit.results` alone is not counted.
-                archiveArtifacts("junit-reports/unit/TEST-*.xml", allowEmptyArchive = true)
+                // The HTML goes first, so a red suite keeps its coverage report; the
+                // native publication then publishes every TEST-*.xml and only after
+                // publishing renders the verdict (failOnFailure): red, zero-test,
+                // absent and invalid stay distinct and none is counted here again.
                 publishHTML("JaCoCo unit", "jacoco-html/unit", "**", allowMissing = true)
+                publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
             }
-            sh(stageOrSkip("unit", """
-                set -eu
-                verdict=${'$'}(cat "junit-reports/unit/verdict" 2>/dev/null || echo no-verdict)
-                if [ "${'$'}verdict" = "no-verdict" ]; then
-                  echo "the unit suite left no verdict: the stage broke before publication" >&2
-                  exit 1
-                fi
-                if [ "${'$'}verdict" != "0" ]; then
-                  echo "the unit suite failed: its real XML is published at junit-reports/unit/junit.xml" >&2
-                  exit 1
-                fi
-                echo unit=ok
-            """.trimIndent()))
         }
         stage("integration") {
             sh(stageOrSkip("integration", """
@@ -280,94 +206,23 @@ pipeline {
                 cd "${'$'}PETCLINIC_WORK_DIR/project"
                 # (0) Isolate this attempt before Maven runs, as in the unit suite:
                 # move the previous suite's surefire reports aside — never delete
-                # them — so only this run's XML can be staged and counted here.
+                # them — so only this run's XML can be published here.
                 stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/integration"
                 mkdir -p "${'$'}stale_reports"
                 stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
-                destination_index=0
-                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"; do
-                  destination_index=${'$'}((destination_index + 1))
-                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
-                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
-                  fi
-                done
-                mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/integration" "${'$'}workspace/junit-reports/integration"
+                # The suite runs direct, its status captured; the native
+                # publication after this step renders the verdict over the XML this
+                # attempt wrote (failOnFailure), with no counting or aggregation here.
                 suite_status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
-                for report in "${'$'}PETCLINIC_WORK_DIR/project"/target/surefire-reports/TEST-*.xml; do
-                  if [ -f "${'$'}report" ]; then
-                    cp "${'$'}report" "${'$'}PETCLINIC_WORK_DIR/reports/integration/"
-                    cp "${'$'}report" "${'$'}workspace/junit-reports/integration/"
-                  fi
-                done
-                { echo '<testsuites>'
-                  for report in "${'$'}workspace/junit-reports/integration"/TEST-*.xml; do
-                    [ -f "${'$'}report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "${'$'}report"
-                  done
-                  echo '</testsuites>'
-                } > "${'$'}workspace/junit-reports/integration/junit.xml"
-                echo junit-report=junit-reports/integration/junit.xml
-                xml_present=no
-                for report in "${'$'}PETCLINIC_WORK_DIR/reports/integration"/TEST-*.xml; do
-                  [ -f "${'$'}report" ] && xml_present=yes
-                done
-                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/integration" <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  try:
-                    root = ET.parse(path).getroot()
-                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                      raise ValueError('root is not testsuite: ' + root.tag)
-                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  except Exception as exc:
-                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
-                    sys.exit(1)
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print(*totals)
-                PY
-                ) || xml_counts=invalid
-                verdict=0
-                if [ "${'$'}suite_status" != "0" ]; then
-                  echo "Maven failed. See the preceding output." >&2
-                  verdict=1
-                elif [ "${'$'}xml_counts" = "invalid" ]; then
-                  echo "the integration suite report is not readable XML" >&2
-                  verdict=1
-                elif [ "${'$'}xml_present" = "no" ]; then
-                  echo "the integration suite wrote no surefire XML" >&2
-                  verdict=1
-                else
-                  set -- ${'$'}xml_counts
-                  echo integration-tests=${'$'}1 integration-failures=${'$'}2 integration-errors=${'$'}3 integration-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
-                    verdict=1
-                  fi
-                fi
-                echo "${'$'}verdict" > "${'$'}workspace/junit-reports/integration/verdict"
+                echo integration-maven-status=${'$'}suite_status
             """.trimIndent()))
             if (reasonToSkip("integration") == null) {
-                junitResults("junit-reports/integration/junit.xml", ".", failOnFailure = false)
-                archiveArtifacts("junit-reports/integration/TEST-*.xml", allowEmptyArchive = true)
+                publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
             }
-            sh(stageOrSkip("integration", """
-                set -eu
-                verdict=${'$'}(cat "junit-reports/integration/verdict" 2>/dev/null || echo no-verdict)
-                if [ "${'$'}verdict" = "no-verdict" ]; then
-                  echo "the integration suite left no verdict: the stage broke before publication" >&2
-                  exit 1
-                fi
-                if [ "${'$'}verdict" != "0" ]; then
-                  echo "the integration suite failed: its real XML is published at junit-reports/integration/junit.xml" >&2
-                  exit 1
-                fi
-                echo integration=ok
-            """.trimIndent()))
         }
         stage("containers") {
             sh(stageOrSkip("containers", """
@@ -378,21 +233,13 @@ pipeline {
                 # (0) Isolate this attempt before Maven runs, as in the unit suite:
                 # move the previous suites' surefire reports aside — never delete
                 # them — so only this run's XML (possibly none, without a container
-                # engine) can be staged and counted here.
+                # engine) can be published here.
                 stale_reports="${'$'}PETCLINIC_WORK_DIR/stale-reports/containers"
                 mkdir -p "${'$'}stale_reports"
                 stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
-                destination_index=0
-                for staged in "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"; do
-                  destination_index=${'$'}((destination_index + 1))
-                  if [ -d "${'$'}staged" ] && [ -n "${'$'}(ls -A "${'$'}staged")" ]; then
-                    mv "${'$'}staged" "${'$'}stale_attempt/destination-${'$'}destination_index"
-                  fi
-                done
-                mkdir -p "${'$'}PETCLINIC_WORK_DIR/reports/containers" "${'$'}workspace/junit-reports/containers"
                 containers_engine=absent
                 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then containers_engine=present; fi
                 if [ -n "${'$'}{DOCKER_HOST:-}" ]; then containers_engine=present; fi
@@ -402,98 +249,33 @@ pipeline {
                 echo containers-engine=${'$'}containers_engine
                 status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false || status=${'$'}?
-                # The real XML surefire wrote is staged before any verdict, green or red alike.
-                # With no container engine surefire may write nothing: the declared report then
-                # aggregates zero suites, and the replay below still says NOT_RUN with its reason.
-                for report in "${'$'}PETCLINIC_WORK_DIR/project"/target/surefire-reports/TEST-*.xml; do
-                  if [ -f "${'$'}report" ]; then
-                    cp "${'$'}report" "${'$'}PETCLINIC_WORK_DIR/reports/containers/"
-                    cp "${'$'}report" "${'$'}workspace/junit-reports/containers/"
-                  fi
-                done
-                { echo '<testsuites>'
-                  for report in "${'$'}workspace/junit-reports/containers"/TEST-*.xml; do
-                    [ -f "${'$'}report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "${'$'}report"
-                  done
-                  echo '</testsuites>'
-                } > "${'$'}workspace/junit-reports/containers/junit.xml"
-                echo junit-report=junit-reports/containers/junit.xml
-                # (3) The verdict is read from the XML by structure (python3); the engine absence is probed above, not grepped from a log.
-                # A non-zero exit or a red XML always fails; only a green exit with every test skipped (or no XML) and no engine is NOT_RUN.
+                # The native publication after this step publishes the real XML surefire
+                # wrote, green or red alike, and renders the verdict over it; it is
+                # optional (required = false) because without a container engine
+                # surefire may write nothing and that accredited omission is NOT_RUN,
+                # not a failure. The guards below keep the two no-XML failures the
+                # optional publication cannot see: a red Maven exit, and an engine
+                # present with no report at all. Nothing is counted or aggregated here.
                 xml_present=no
-                for report in "${'$'}PETCLINIC_WORK_DIR/reports/containers"/TEST-*.xml; do
+                for report in target/surefire-reports/TEST-*.xml; do
                   [ -f "${'$'}report" ] && xml_present=yes
                 done
-                xml_counts=$(python3 - "${'$'}PETCLINIC_WORK_DIR/reports/containers" <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  try:
-                    root = ET.parse(path).getroot()
-                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                      raise ValueError('root is not testsuite: ' + root.tag)
-                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  except Exception as exc:
-                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
-                    sys.exit(1)
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print(*totals)
-                PY
-                ) || xml_counts=invalid
-                xml_valid=yes
-                if [ "${'$'}xml_counts" = "invalid" ]; then xml_valid=no; fi
-                verdict=0
-                suite=FAILED
-                reason=no-xml-report
-                xml_tests=0; xml_failures=0; xml_errors=0; xml_skipped=0
-                if [ "${'$'}xml_valid" = "yes" ]; then
-                  set -- ${'$'}xml_counts
-                  xml_tests=${'$'}1; xml_failures=${'$'}2; xml_errors=${'$'}3; xml_skipped=${'$'}4
-                fi
-                if [ "${'$'}status" != "0" ]; then
+                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine
+                if [ "${'$'}xml_present" = "no" ] && [ "${'$'}status" != "0" ]; then
                   echo "Maven failed. See the preceding output." >&2
-                  verdict=1; suite=FAILED; reason=suite-failed
-                elif [ "${'$'}xml_valid" = "no" ]; then
-                  verdict=1; suite=FAILED; reason=unparseable-xml-report
-                elif [ "${'$'}xml_present" = "yes" ]; then
-                  echo containers-tests=${'$'}xml_tests containers-failures=${'$'}xml_failures containers-errors=${'$'}xml_errors containers-skipped=${'$'}xml_skipped
-                  if [ "${'$'}xml_failures" != "0" ] || [ "${'$'}xml_errors" != "0" ]; then
-                    verdict=1; suite=FAILED; reason=suite-failed
-                  elif [ "${'$'}xml_tests" = "0" ]; then
-                    verdict=1; suite=FAILED; reason=no-tests-in-report
-                  elif [ "${'$'}xml_skipped" = "${'$'}xml_tests" ]; then
-                    suite=NOT_RUN
-                    if [ "${'$'}containers_engine" = "absent" ]; then reason=no-container-engine; else reason=the-suite-skipped-its-tests; fi
-                  else
-                    suite=RAN; reason=none
-                  fi
-                elif [ "${'$'}containers_engine" = "absent" ]; then
-                  suite=NOT_RUN; reason=no-container-engine
-                else
-                  verdict=1; suite=FAILED; reason=no-xml-report
+                  exit 1
                 fi
-                echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-xml-valid=${'$'}xml_valid containers-engine=${'$'}containers_engine containers-suite="${'$'}suite" containers-reason="${'$'}reason"
-                echo "${'$'}verdict" > "${'$'}workspace/junit-reports/containers/verdict"
+                if [ "${'$'}xml_present" = "no" ] && [ "${'$'}containers_engine" = "present" ]; then
+                  echo "the containers suite wrote no surefire XML" >&2
+                  exit 1
+                fi
+                if [ "${'$'}containers_engine" = "absent" ] && [ "${'$'}status" = "0" ]; then
+                  echo containers=NOT_RUN reason=no-container-engine
+                fi
             """.trimIndent()))
             if (reasonToSkip("containers") == null) {
-                junitResults("junit-reports/containers/junit.xml", ".", failOnFailure = false)
-                archiveArtifacts("junit-reports/containers/TEST-*.xml", allowEmptyArchive = true)
+                publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", required = false, failOnFailure = true)
             }
-            sh(stageOrSkip("containers", """
-                set -eu
-                verdict=${'$'}(cat "junit-reports/containers/verdict" 2>/dev/null || echo no-verdict)
-                if [ "${'$'}verdict" = "no-verdict" ]; then
-                  echo "the containers suite left no verdict: the stage broke before publication" >&2
-                  exit 1
-                fi
-                if [ "${'$'}verdict" != "0" ]; then
-                  echo "the suite of the containers failed: its real XML is published at junit-reports/containers/junit.xml" >&2
-                  exit 1
-                fi
-                echo containers=ok
-            """.trimIndent()))
         }
         stage("package") {
             sh(stageOrSkip("package", """
@@ -513,20 +295,18 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 report="${'$'}PETCLINIC_WORK_DIR/project/target/site/jacoco/jacoco.xml"
-                counts=$(python3 - "${'$'}report" <<'PY'
-                import sys
-                from xml.etree import ElementTree as ET
-                root = ET.parse(sys.argv[1]).getroot()
-                counters = [e for e in root.iter('counter') if e.attrib.get('type') == 'LINE']
-                if not counters:
-                  print('the report of the coverage holds no line', file=sys.stderr)
-                  sys.exit(1)
-                last = counters[-1]
-                print(last.attrib.get('missed', '0') + ' ' + last.attrib.get('covered', '0'))
-                PY
-                )
-                set -- ${'$'}counts
-                missed=${'$'}1; covered=${'$'}2
+                # Declared exception (U05): the engine has no native coverage verdict
+                # (the native publication covers JUnit only), so the floor reads the
+                # last LINE counter tag of jacoco.xml here, by attribute name; with
+                # no LINE counter it fails closed. Replace it with a native step
+                # when one exists; JUnit itself needs no counting anywhere.
+                last_line_counter=$(grep -o '<counter type="LINE"[^>]*>' "${'$'}report" | tail -n 1)
+                missed=$(printf '%s' "${'$'}last_line_counter" | sed -n 's/.* missed="\([0-9]*\)".*/\1/p')
+                covered=$(printf '%s' "${'$'}last_line_counter" | sed -n 's/.* covered="\([0-9]*\)".*/\1/p')
+                if [ -z "${'$'}missed" ] || [ -z "${'$'}covered" ]; then
+                  echo "the report of the coverage holds no line" >&2
+                  exit 1
+                fi
                 total=${'$'}(( missed + covered ))
                 if [ "${'$'}total" = "0" ]; then
                   echo "the report of the coverage holds no line" >&2
@@ -547,18 +327,11 @@ pipeline {
                 mkdir -p artifacts
                 cp "${'$'}PETCLINIC_WORK_DIR/project/target/site/jacoco/jacoco.xml" artifacts/jacoco.xml
                 cp "${'$'}PETCLINIC_WORK_DIR/project/target/bom.json" artifacts/bom.json
-                for suite in unit integration containers; do
-                  mkdir -p "artifacts/surefire-reports/${'$'}suite"
-                  # A suite that wrote no XML (containers without an engine) copies
-                  # nothing here instead of failing on the unmatched glob.
-                  for report in "${'$'}PETCLINIC_WORK_DIR/reports/${'$'}suite/"*.xml; do
-                    [ -f "${'$'}report" ] && cp "${'$'}report" "artifacts/surefire-reports/${'$'}suite/"
-                  done
-                done
                 echo artifact-jacoco=${'$'}(sha256sum artifacts/jacoco.xml | cut -d' ' -f1)
                 echo artifact-sbom=${'$'}(sha256sum artifacts/bom.json | cut -d' ' -f1)
             """.trimIndent()))
- // No `archiveArtifacts` here: the surefire XMLs the stage copies are published
+ // No archive step here: the surefire XMLs are published per suite by
+ // `publishJUnitReports`; this stage copies only jacoco.xml and bom.json.
         }
         stage("publish") {
             sh(stageOrSkip("publish", """
@@ -682,10 +455,4 @@ pipeline {
         }
     }
 
-    post {
-        always {
- // The object-lane publication of the real JUnit reports. The step is
-            publishJUnitReports("junit-reports/*/junit.xml", required = false)
-        }
-    }
 }

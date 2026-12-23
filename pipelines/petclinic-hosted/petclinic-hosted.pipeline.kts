@@ -20,146 +20,73 @@ pipeline {
         stage("compile") {
             sh("""
                 set -eu
-                export HOME=${'$'}(pwd)/ejemplo-home
+                workspace_root=${'$'}(pwd)
+                export HOME="${'$'}workspace_root/ejemplo-home"
                 export MAVEN_USER_HOME=${'$'}HOME/.m2
-                export TMPDIR=/var/lib/pipelinek/spool/petclinic-hosted/tmp
+                export TMPDIR="${'$'}workspace_root/ejemplo-work/tmp"
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
-                mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
+                mkdir -p "${'$'}HOME" "${'$'}TMPDIR" "${'$'}workspace_root/ejemplo-work/m2"
                 cd ejemplo-work/project
-                ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 compile
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}workspace_root/ejemplo-work/m2" compile
                 echo compile=ok
             """.trimIndent())
         }
         stage("unit-tests") {
             sh("""
                 set -eu
-                export HOME=${'$'}(pwd)/ejemplo-home
+                workspace_root=${'$'}(pwd)
+                export HOME="${'$'}workspace_root/ejemplo-home"
                 export MAVEN_USER_HOME=${'$'}HOME/.m2
-                export TMPDIR=/var/lib/pipelinek/spool/petclinic-hosted/tmp
+                export TMPDIR="${'$'}workspace_root/ejemplo-work/tmp"
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
-                mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
+                mkdir -p "${'$'}HOME" "${'$'}TMPDIR" "${'$'}workspace_root/ejemplo-work/m2"
                 cd ejemplo-work/project
+                # Isolate this attempt before Maven runs: surefire does not clear
+                # target/surefire-reports between invocations, so a retry would
+                # publish the previous attempt's XML as this one's. Move it aside
+                # under stale-reports/ for inspection, never delete it.
+                stale_reports="${'$'}workspace_root/ejemplo-work/stale-reports/unit-tests"
+                mkdir -p "${'$'}stale_reports"
+                stale_attempt=${'$'}(mktemp -d "${'$'}stale_reports/attempt.XXXXXXXX")
+                if [ -d target/surefire-reports ]; then
+                  mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
+                fi
+                # Maven runs direct, its status captured; the native publication
+                # after this step publishes every TEST-*.xml and only after
+                # publishing renders the verdict (failOnFailure), so nothing here
+                # counts tests or writes a verdict file.
                 suite_status=0
-                ./mvnw -B -ntp -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false || suite_status=${'$'}?
-                xml_present=no; xml_files=0
-                for report in target/surefire-reports/TEST-*.xml; do
-                  if [ -f "${'$'}report" ]; then xml_present=yes; xml_files=${'$'}((xml_files + 1)); fi
-                done
-                xml_counts=$(python3 - target/surefire-reports <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  try:
-                    root = ET.parse(path).getroot()
-                    if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                      raise ValueError('root is not testsuite: ' + root.tag)
-                    counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  except Exception as exc:
-                    print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
-                    sys.exit(1)
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print(*totals)
-                PY
-                ) || xml_counts=invalid
-                verdict=0
-                if [ "${'$'}suite_status" != "0" ]; then
-                  echo "Maven failed. See the preceding output." >&2
-                  verdict=1
-                elif [ "${'$'}xml_counts" = "invalid" ]; then
-                  echo "the unit report is not readable XML" >&2
-                  verdict=1
-                elif [ "${'$'}xml_present" = "no" ]; then
-                  echo "the unit suite wrote no surefire XML" >&2
-                  verdict=1
-                else
-                  set -- ${'$'}xml_counts
-                  echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ] || [ "${'$'}4" = "${'$'}1" ]; then
-                    verdict=1
-                  fi
-                fi
-                echo informes-junit=${'$'}xml_files
-                printf '%s\n' "${'$'}verdict" > target/surefire-reports/verdict
+                ./mvnw -B -ntp -Dmaven.repo.local="${'$'}workspace_root/ejemplo-work/m2" test -Dtest='!MySqlIntegrationTests' -DfailIfNoTests=false || suite_status=${'$'}?
+                echo unit-maven-status=${'$'}suite_status
             """.trimIndent())
-            publishJUnitReports(artifacts = "ejemplo-work/project/target/surefire-reports/TEST-*.xml")
-            sh("""
-                set -eu
-                verdict=${'$'}(cat ejemplo-work/project/target/surefire-reports/verdict 2>/dev/null || echo no-verdict)
-                if [ "${'$'}verdict" = "no-verdict" ]; then
-                  echo "unit-tests left no verdict: the stage broke before publication" >&2
-                  exit 1
-                fi
-                if [ "${'$'}verdict" != "0" ]; then
-                  echo "unit-tests failed: its real XML is published above" >&2
-                  exit 1
-                fi
-                echo unit-tests=ok
-            """.trimIndent())
+            publishJUnitReports(artifacts = "ejemplo-work/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
         }
         stage("quality-gate") {
-            parallel {
-                branch("sin-secretos") {
-                    sh("""
-                        set -eu
-                        cd ejemplo-work/project
-                        if grep -RInE --exclude-dir=.git --exclude-dir=target -e 'PRIVATE KEY-----' -e 'AKIA[0-9A-Z]{16}' . > ../secret-scan.txt 2>&1; then
-                          echo "quality-gate=FAIL se encontraron posibles secretos en el fuente:"
-                          cat ../secret-scan.txt
-                          exit 1
-                        fi
-                        echo quality-gate-secretos=ok sin claves privadas ni claves de acceso AWS en el fuente
-                    """.trimIndent())
-                }
-                branch("conteo-informes") {
-                    sh("""
-                        set -eu
-                        cd ejemplo-work/project
-                        counts=$(python3 - target/surefire-reports <<'PY'
-                        import glob, os, sys
-                        from xml.etree import ElementTree as ET
-                        totals = [0, 0, 0, 0]
-                        files = sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml')))
-                        for path in files:
-                          try:
-                            root = ET.parse(path).getroot()
-                            if root.tag.rsplit('}', 1)[-1] != 'testsuite':
-                              raise ValueError('root is not testsuite: ' + root.tag)
-                            counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                          except Exception as exc:
-                            print('unparseable surefire report ' + path + ': ' + str(exc), file=sys.stderr)
-                            sys.exit(1)
-                          for i, count in enumerate(counts):
-                            totals[i] += count
-                        print(*totals, len(files))
-                        PY
-                        ) || { echo "quality-gate=FAIL informes JUnit ilegibles" >&2; exit 1; }
-                        set -- ${'$'}counts
-                        echo quality-gate-informes-junit=${'$'}5
-                        if [ "${'$'}5" = "0" ]; then
-                          echo "quality-gate=FAIL no hay informes JUnit que publicar" >&2
-                          exit 1
-                        fi
-                        if [ "${'$'}1" = "0" ] || [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
-                          echo "quality-gate=FAIL el XML de tests no declara tests ejecutados sin fallos ni errores" >&2
-                          exit 1
-                        fi
-                        echo quality-gate-conteo=ok
-                    """.trimIndent())
-                }
-            }
+            // The report count that used to live here is retired: the native
+            // publication in unit-tests already judged the reports (failOnFailure)
+            // before this stage runs, so counting them again would only duplicate it.
+            sh("""
+                set -eu
+                cd ejemplo-work/project
+                if grep -RInE --exclude-dir=.git --exclude-dir=target -e 'PRIVATE KEY-----' -e 'AKIA[0-9A-Z]{16}' . > ../secret-scan.txt 2>&1; then
+                  echo "quality-gate=FAIL se encontraron posibles secretos en el fuente:"
+                  cat ../secret-scan.txt
+                  exit 1
+                fi
+                echo quality-gate-secretos=ok sin claves privadas ni claves de acceso AWS en el fuente
+            """.trimIndent())
         }
         stage("package") {
             sh("""
                 set -eu
-                export HOME=${'$'}(pwd)/ejemplo-home
+                workspace_root=${'$'}(pwd)
+                export HOME="${'$'}workspace_root/ejemplo-home"
                 export MAVEN_USER_HOME=${'$'}HOME/.m2
-                export TMPDIR=/var/lib/pipelinek/spool/petclinic-hosted/tmp
+                export TMPDIR="${'$'}workspace_root/ejemplo-work/tmp"
                 export MAVEN_OPTS="-Duser.home=${'$'}HOME -Djava.io.tmpdir=${'$'}TMPDIR"
-                mkdir -p ${'$'}HOME ${'$'}TMPDIR /var/lib/pipelinek/spool/petclinic-hosted/m2
+                mkdir -p "${'$'}HOME" "${'$'}TMPDIR" "${'$'}workspace_root/ejemplo-work/m2"
                 cd ejemplo-work/project
-                ./mvnw -B -ntp -Djava.io.tmpdir=${'$'}TMPDIR -Dmaven.repo.local=/var/lib/pipelinek/spool/petclinic-hosted/m2 package -DskipTests -Dspring-boot.repackage.skip=true
+                ./mvnw -B -ntp -Djava.io.tmpdir=${'$'}TMPDIR -Dmaven.repo.local="${'$'}workspace_root/ejemplo-work/m2" package -DskipTests -Dspring-boot.repackage.skip=true
                 echo package=ok
                 mkdir -p ../dist
                 cp target/*.jar ../dist/
@@ -188,18 +115,6 @@ pipeline {
                 mkdir -p ejemplo-work/report
                 commit=${'$'}(cat ejemplo-work/commit.txt)
                 branch=${'$'}(cat ejemplo-work/branch.txt)
-                unit=$(python3 - ejemplo-work/project/target/surefire-reports <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  root = ET.parse(path).getroot()
-                  counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print('Tests run: %d, Failures: %d, Errors: %d, Skipped: %d' % tuple(totals))
-                PY
-                )
                 jar=${'$'}(ls ejemplo-work/dist/*.jar)
                 jarname=${'$'}(basename "${'$'}jar")
                 jarsha=${'$'}(cut -d' ' -f1 ejemplo-work/dist/checksum.txt)
@@ -216,15 +131,15 @@ pipeline {
                 <ul>
                 <li>Proyecto: spring-petclinic (https://github.com/spring-projects/spring-petclinic)</li>
                 <li>Commit: ${'$'}commit (rama ${'$'}branch)</li>
-                <li>Tests: ${'$'}unit</li>
+                <li>Tests: informes JUnit publicados en unit-tests (publicacion nativa con veredicto)</li>
                 <li>Artefacto: ${'$'}jarname (${'$'}jarsize bytes)</li>
                 <li>SHA-256 del artefacto: ${'$'}jarsha</li>
-                <li>Quality gate: verde (sin secretos obvios; conteo de informes JUnit coherente)</li>
+                <li>Quality gate: verde (sin secretos obvios en el fuente)</li>
                 <li>Stash/unstash: checksum verificado tras borrar dist y restaurar con unstash</li>
                 <li>Nota: jar sin repackage fat de Spring Boot en este worker (limite de 256M del tmpfs de control); ver informe.</li>
                 <li>Duracion hasta este informe: ${'$'}dur segundos</li>
                 </ul>
-                <p>Etapas: checkout, compile, unit-tests, quality-gate (parallel), package, stash-restore, report, summary.</p>
+                <p>Etapas: checkout, compile, unit-tests, quality-gate, package, stash-restore, report, summary.</p>
                 </body>
                 </html>
                 EOF
@@ -239,17 +154,6 @@ pipeline {
                 set -eu
                 ls -lh ejemplo-work/dist/
                 cat ejemplo-work/dist/checksum.txt
-                python3 - ejemplo-work/project/target/surefire-reports <<'PY'
-                import glob, os, sys
-                from xml.etree import ElementTree as ET
-                totals = [0, 0, 0, 0]
-                for path in sorted(glob.glob(os.path.join(sys.argv[1], 'TEST-*.xml'))):
-                  root = ET.parse(path).getroot()
-                  counts = [int(root.attrib.get(name, '0') or '0') for name in ('tests', 'failures', 'errors', 'skipped')]
-                  for i, count in enumerate(counts):
-                    totals[i] += count
-                print('Tests run: %d, Failures: %d, Errors: %d, Skipped: %d' % tuple(totals))
-                PY
             """.trimIndent())
         }
     }

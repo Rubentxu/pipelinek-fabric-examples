@@ -9,6 +9,13 @@ License: Apache-2.0 (see LICENSE).
 The three JVM/JS/Python references (`petclinic-maven`, `typescript`, `fastapi`) publish the **real**
 JUnit XML of every suite they run, **even when that suite fails**, as an explicit publication:
 
+**PetClinic left this pattern in PKH-974 (U05).** `petclinic-maven` and `petclinic-hosted` no longer
+stage or aggregate surefire XML, declare no `junit.results`, write no verdict marker and count nothing
+in shell: each suite publishes its real `target/surefire-reports/TEST-*.xml` in its own stage with
+`publishJUnitReports(..., failOnFailure = true)` (containers: `required = false`), which publishes
+first and renders the verdict after (pipeline-kotlin PKH-973). The steps below still describe
+`typescript` and `fastapi`.
+
 1. The tool writes its own report at its real path — the suite's exit code never gates the write:
    - **Maven surefire** (petclinic): `target/surefire-reports/TEST-*.xml` (one file per test class);
    - **Vitest/Jest junit reporter** (typescript): `--reporter=junit --outputFile.junit=$TS_WORK_DIR/reports/<suite>/junit.xml`;
@@ -45,6 +52,10 @@ next section.
 **Migrated:** `petclinic-maven` and `fastapi`. **Pending (declared debt):** `typescript`,
 `axum-chat`, `eshop-dotnet`, `productcatalog-go` — their `artifacts` stage still calls
 `archiveArtifacts`.
+
+Since PKH-974 `petclinic-maven` no longer publishes through the one final `post` declaration below:
+it publishes per suite inside each stage with `failOnFailure = true`, so the verdict travels with
+the publication of that suite. The final-`post` form below remains the `fastapi` one.
 
 The migrated examples publish their real JUnit reports **end to end over the object lane** — worker
 publication plus verified download — and no longer call `archiveArtifacts`:
@@ -95,16 +106,17 @@ generic object-lane publication step is recorded as a product finding by PKH-378
 
 ## Reports of the PetClinic unit suite, also when it fails
 
-`petclinic-maven` publishes three things from the `unit` stage (any profile that runs it), before
-the verdict is replayed:
+`petclinic-maven` publishes two things from the `unit` stage (any profile that runs it): the HTML
+goes out first, then the JUnit publication renders the verdict over the published XML:
 
 | What | Where it lands | How |
 |---|---|---|
-| JUnit receipt | the `junit.results` step output | `junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)` |
-| Per-class `TEST-*.xml` | archived artifacts of the run, under `unit/junit-reports/unit/` | `archiveArtifacts("junit-reports/unit/TEST-*.xml")`: the controller counts the suite from these files |
-| JaCoCo HTML | the HTML report `JaCoCo unit`, with its own `index.html`, `jacoco-resources/` and package pages | `jacoco:report` from the execution data the test JVM left, then `publishHTML("JaCoCo unit", "jacoco-html/unit")` |
+| JaCoCo HTML | the HTML report `JaCoCo unit`, with its own `index.html`, `jacoco-resources/` and package pages | `jacoco:report` from the execution data the test JVM left, then `publishHTML("JaCoCo unit", "jacoco-html/unit")`, before the JUnit verdict so a red suite keeps its HTML |
+| JUnit publication + verdict | the `publishJUnitReports` step output: one receipt per `TEST-*.xml` (relPath, sha256, tests/failures/errors/skipped) | `publishJUnitReports("$PETCLINIC_WORK_DIR/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)` after `sh` captured the Maven status; no aggregation file, no `junit.results`, no duplicate archive of the same XML |
 
-The same `archiveArtifacts` line covers the `integration` and `containers` suites (no HTML there).
+`integration` publishes the same way. `containers` publishes optionally (`required = false`,
+`failOnFailure = true`) so an accredited no-engine omission stays ABSENT/`NOT_RUN` instead of
+failing; see the PKH-925 section below.
 
 Run it locally with the sealed runtime (the `pipelinek` of the PATH may be older):
 
@@ -117,12 +129,13 @@ export PETCLINIC_PROFILE=quick PETCLINIC_WORK_DIR=$PWD/petclinic-work PETCLINIC_
 pipelinek run --db run.db --control-root ctl pipelines/petclinic-maven.pipeline.kts
 ```
 
-Expected, green: `unit-tests=72 unit-failures=0 ...`, `jacoco-html=jacoco-html/unit/index.html`, the
-run ends `SUCCESS`, `ctl/artefacts/<run>/unit/junit-reports/unit/` holds one `TEST-*.xml` per test
-class and `ctl/artefacts/<run>/html-JaCoCo_0020unit-*/index.html` is byte-identical to the one JaCoCo
-wrote. Expected, with a failing test: the same files exist (plus the failing class), the stage still
-ends red with `the unit suite failed: its real XML is published at ...` and the run is `FAILURE`:
-publishing never changes the verdict. A suite that wrote no execution data says
+Expected, green: the publication receipts declare the unit tests with zero failures/errors,
+`jacoco-html=jacoco-html/unit/index.html`, the run ends `SUCCESS`, and
+`ctl/artefacts/<run>/html-JaCoCo_0020unit-*/index.html` is byte-identical to the one JaCoCo
+wrote. Expected, with a failing test: the same XML is published first (receipts carried in the
+publication step's failure output) and the HTML was already published before it, the stage ends
+red at the publication step — AFTER publishing — and the run is `FAILURE`: publication precedes
+the verdict, it does not replace it. A suite that wrote no execution data says
 `jacoco-html=NOT_RUN reason=no-execution-data` and publishes no HTML.
 
 Limits: the coverage shown is that of the unit suite only (integration tests are excluded from
@@ -140,26 +153,29 @@ Quien abre la consola debe ver qué tarea y qué clase corren antes de que acabe
 ninguna invocación Maven de `petclinic-maven` ni de `petclinic-hosted` redirige stdout+stderr a un
 fichero del workdir:
 
-Desde PKH-959 ninguna invocación necesita leer la salida después: Maven corre directo
-(`./mvnw -B -ntp ... || suite_status=$?`, canales separados, sin `tee`, sin `pipefail` y sin fichero
-temporal de log) en las dos recetas, y los conteos y veredictos se leen de los XML que cada suite
-escribe —surefire para los tests, JaCoCo para la cobertura— por estructura con `python3`, nunca
-re-interpretando el log. La tabla siguiente es la forma vigente; la forma con `tee` que describió
-esta sección entre PKH-862 y PKH-942 ya no existe en ninguna de las dos recetas.
+Desde PKH-974 ninguna invocación necesita leer la salida después ni contar nada en shell: Maven
+corre directo (`./mvnw -B -ntp ... || suite_status=$?`, canales separados, sin fichero temporal de
+log) en las dos recetas; el estado capturado solo se imprime (`unit-maven-status=...`) y, en
+`containers`, guarda el caso sin XML. El veredicto JUnit lo rinde la publicación nativa
+(`publishJUnitReports(..., failOnFailure = true)`, PKH-973) sobre los `TEST-*.xml` del intento,
+después de publicarlos; en `unit` el HTML de JaCoCo se publica antes que ese veredicto para que
+una suite roja conserve su cobertura. La única excepción declarada es el suelo de cobertura de
+`real-ci`: no hay veredicto nativo de cobertura en el motor, así que la etapa `coverage` lee el
+último counter `LINE` de `jacoco.xml` (grep por tag, sed por atributo) y falla cerrada si no hay
+ninguno; ningún conteo JUnit queda en shell. La tabla siguiente es la forma vigente.
 
 | Etapa | Maven | Veredicto desde |
 |---|---|---|
 | lab `quality` | `validate` directo | código de salida (`set -e`) |
-| lab `unit` / `integration` / `containers` | `test` directo, estado capturado | totales de los `TEST-*.xml` del intento (python3/ET); `containers` además prueba el motor (`docker info`) antes de correr |
+| lab `unit` / `integration` | `test` directo, estado capturado | publicación nativa `failOnFailure` sobre los `TEST-*.xml` del intento |
+| lab `containers` | `test` directo, estado capturado | igual, con publicación opcional (`required = false`); antes prueba el motor (`docker info`) y guarda el caso sin XML |
 | lab `package` | `package -DskipTests` + CycloneDX (`makeAggregateBom`) | `test -f` del jar/`jacoco.xml`/`bom.json`; sin segunda pasada de tests |
-| hosted `compile` / `unit-tests` / `package` | directo, estado capturado en `unit-tests` | totales de los `TEST-*.xml` (python3/ET) |
+| hosted `compile` / `unit-tests` / `package` | directo, estado capturado en `unit-tests` | publicación nativa `failOnFailure` en `unit-tests` |
 
-Cada línea se ve una sola vez: en rojo queda una línea, `Maven failed. See the preceding output.`,
-y el veredicto se conserva igual (marcador y replay tras publicar en el lab y también en hosted,
-donde antes la salida era inmediata y podía preceder a la publicación). Los XML de surefire se
-publican antes del veredicto como siempre, JaCoCo no cambia, y no queda ningún `*.log` crudo en el
-workdir. `-ntp` suprime solo el progreso de transferencia; las líneas `unit-tests=...` que la
-consola resume salen ahora de los XML, con el mismo formato de antes.
+Cada línea se ve una sola vez: no queda ningún `*.log` crudo en el workdir y ningún marcador de
+veredicto; en rojo, el paso de publicación falla tras publicar, con los recibos en su salida.
+`-ntp` suprime solo el progreso de transferencia; los totales los declaran los recibos de la
+publicación, no una línea de shell.
 
 ### Cada suite cuenta solo sus XML (PKH-875)
 
@@ -172,22 +188,21 @@ lector de Jenkins descarta duplicados; la atribución se corrige en origen.
 
 Cada suite del laboratorio (`unit`, `integration`, `containers`) aísla su intento antes
 de lanzar Maven (paso 0 de su bloque): mueve —nunca borra— lo que una suite o un intento
-anterior dejó en `target/surefire-reports` y en los destinos `reports/<suite>` y
-`junit-reports/<suite>` a `$PETCLINIC_WORK_DIR/stale-reports/<suite>/attempt.XXXXXXXX`, y
-recrea los destinos vacíos. Solo lo que escribe esta ejecución se copia, se agrega en el
-`junit.xml` declarado y se publica; lo apartado queda inspeccionable y un reintento no
-mezcla ni pierde los informes del intento anterior. La etapa `artifacts` copia por suite
-solo los XML presentes: una suite sin informes (containers sin motor) deja su carpeta
-vacía en vez de fallar por el glob sin coincidir, que antes quedaba oculto por la mezcla.
+anterior dejó en `target/surefire-reports` a
+`$PETCLINIC_WORK_DIR/stale-reports/<suite>/attempt.XXXXXXXX`. Solo lo que escribe esta
+ejecución se publica por suite; lo apartado queda inspeccionable y un reintento no mezcla
+ni pierde los informes del intento anterior. La etapa `artifacts` ya no copia XML de
+surefire: quedan publicados por suite en el carril de objetos (una suite sin informes,
+`containers` sin motor, no publica nada y no falla por un glob vacío).
 
-No cambia lo demás: el código de salida sigue yendo al marcador y la última etapa lo
-reproduce en rojo con el XML ya publicado, y JaCoCo se sigue renderizando del
-`jacoco.exec` que la suite dejó. (Desde PKH-959 el resumen ya no se lee del log: sale de
-los propios XML por estructura, y `containers` sin motor sigue diciendo `NOT_RUN` con su
-motivo, ahora acreditado por la prueba directa del motor y por el XML de omitidos.) El
-ejemplo alojado no cambia en aislamiento: una sola suite escribe informes, el `checkout`
-borra el proyecto en cada corrida y `package` usa `-DskipTests`, así que no hay mezcla
-que corregir allí.
+No cambia lo demás: el estado de Maven se imprime y la publicación nativa rinde el
+veredicto tras publicar, y JaCoCo se sigue renderizando del `jacoco.exec` que la suite
+dejó, publicándose antes que el veredicto. `containers` sin motor sigue diciendo `NOT_RUN`
+con su motivo, ahora acreditado por la prueba directa del motor con salida verde (sin XML,
+la publicación opcional queda ABSENT; con XML de omitidos, los recibos declaran los
+omitidos). El ejemplo alojado aísla igual en `unit-tests`: una sola suite escribe informes
+y el `checkout` borra el proyecto en cada corrida, pero un reintento de la etapa en el
+mismo workspace no debe mezclar intentos.
 
 La etapa `package` corría entonces `verify`, repitiendo las pruebas no MySQL. Desde
 PKH-959 corre `package -DskipTests`: el informe de JaCoCo ligado a `prepare-package`
@@ -199,19 +214,20 @@ está en la entrega de PKH-959 (mismo POM real, sin `verify`).
 
 La etapa `containers` decidía antes de mirar el resultado: si el log decía
 `Could not find a valid Docker environment`, la suite era `NOT_RUN` con salida 0
-aunque Maven hubiera salido 1 con un XML en rojo. Ahora el veredicto sale del
-XML archivado por intento: con fallo o error conserva `FAILED` y retorno
-distinto de cero aunque no haya motor. Sin XML, solo una omisión acreditada
-puede ser `NOT_RUN`: desde PKH-959 la ausencia del motor se prueba directamente
-(`command -v docker` y `docker info`, impreso como `containers-engine=absent`)
-y la omisión queda acreditada por el propio XML cuando surefire escribe todos
-los tests como omitidos (`@Testcontainers(disabledWithoutDocker = true)` en el
-upstream fijado) o, sin XML, por esa misma ausencia con salida de Maven 0; sin
-evidencia no hay verde (`FAILED` con su motivo). La consola muestra por separado
-`containers-maven-status`, `containers-xml`, `containers-xml-valid`,
-`containers-engine` y `containers-suite`/`containers-reason`. La forma de PKH-925
-buscaba la frase de Docker en el log capturado con `tee`; PKH-959 la sustituye por
-la prueba directa sin cambiar ninguna fila de la tabla de veredictos.
+aunque Maven hubiera salido 1 con un XML en rojo. Ahora el veredicto lo rinde la
+publicación nativa `failOnFailure` sobre el XML de este intento, después de
+publicarlo: con fallo o error conserva `FAILED` aunque no haya motor. Sin XML,
+solo una omisión acreditada puede ser `NOT_RUN`: la ausencia del motor se prueba
+directamente (`command -v docker` y `docker info`, impreso como
+`containers-engine=absent`) y, con salida de Maven verde, la publicación opcional
+(`required = false`) queda ABSENT y la consola dice
+`containers=NOT_RUN reason=no-container-engine`; con XML de omitidos
+(`@Testcontainers(disabledWithoutDocker = true)` en el upstream fijado) la
+publicación pasa y los recibos declaran los omitidos. Los dos casos sin evidencia
+que una publicación opcional no ve fallan en el propio `sh`, antes de publicar
+(nada que publicar): sin XML con salida distinta de cero, y sin XML con motor
+presente. La consola muestra por separado `containers-maven-status`,
+`containers-xml` (present/no) y `containers-engine`.
 
 ### Actualizar un job existente
 
@@ -232,9 +248,9 @@ la prueba directa sin cambiar ninguna fila de la tabla de veredictos.
    `python3 tools/check-petclinic-source.py` corrobora además que `examplesCommit` contiene
    exactamente esos bytes (`git show`). Ese commit es la revisión efectiva fijada.
 2. **En el job:** la consola muestra Maven en directo —`[INFO] Running <Clase>` llega antes del
-   `BUILD ...` final— y, en rojo, la línea única `Maven failed. See the preceding output.` en vez
-   del volcado de cola. Si solo ves el resumen cuando el build termina, el job sigue con el script
-   anterior.
+   `BUILD ...` final— y, en rojo, el paso `publishJUnitReports` falla tras publicar, con los
+   recibos de los `TEST-*.xml` en su salida. Si solo ves el resumen cuando el build termina, el
+   job sigue con el script anterior.
 3. **En PipelineK/Fabric:** `pipelinek inspect <runId>` lista los digests y la procedencia del
    run; el digest del script ha de ser el sha256 del fichero esperado. Ojo: `source-commit=` en
    `prepare`/`checkout` nombra el commit de PetClinic (el upstream), no la revisión del script.

@@ -25,7 +25,7 @@ spec:
       description: "the floor of line coverage, in whole percent, that a real-ci run accepts"
     PETCLINIC_WORK_DIR:
       default: petclinic-work
-      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+      description: "the directory the build happens in, under the workspace so the native JUnit publication can reach target/surefire-reports"
     PETCLINIC_PUBLISH:
       default: "false"
       description: "true publishes the image and deploys it to staging; only real-ci honours it"
