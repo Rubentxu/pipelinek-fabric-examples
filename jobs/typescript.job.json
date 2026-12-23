@@ -6,11 +6,11 @@
   "pipeline": "pipelines/typescript.pipeline.kts",
   "manifest": "pipelines/typescript.pipeline.yaml",
   "defaultProfile": "quick",
-  "demonstrates": "A Node/TypeScript service end to end: npm ci against the lockfile, lint, build, Vitest unit and e2e suites with JUnit published, coverage floor, image by digest and staging.",
+  "demonstrates": "A Node/TypeScript service end to end on the universal base worker: npm ci against the lockfile, lint, build, Vitest unit and e2e suites with JUnit published, coverage floor, image by digest and staging; node 22.23.5 (and crane/kubectl for real-ci publication) arrive by identity from the Fabric tools catalogue with withTools, never from a baked node image.",
   "needs": [
     "network to github.com and the npm registry",
-    "a Node toolchain template",
-    "real-ci with publication: a registry and a cluster"
+    "node 22.23.5 (linux-x64) by identity from the Fabric tools catalogue, activated with withTools on the universal base worker (the same worker digest as petclinic-maven); git comes with that base worker",
+    "real-ci with publication: crane 0.22.1 and kubectl 1.34.0 by identity, a registry and a cluster"
   ],
   "duration": {
     "quick": "not measured here",
@@ -19,7 +19,8 @@
   "expect": "success",
   "tour": {
     "status": "NOT_RUN",
-    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs node, npm and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs node acquired by identity from the Fabric tools catalogue on the universal base worker and network, so it is not run on the custom controller of the tour"
   },
-  "gaps": []
+  "gaps": [],
+  "measured": "local runs on this machine with PipelineK 0.109.0 (main build 861b3cc) and node 22.23.5 installed by identity under a local tools root from the Fabric catalogue recipe (worker/process/tooling/tools-catalogue.json at PipelinekFabric f2f1f9de87): quick SUCCESS with source-commit=3096ee7ccefed9afab2835f903ea9ad0956d62c5, node-version=v22.23.5, quality=ok, build=dist/main.js, junit-report=junit-reports/unit/junit.xml (tests=1 failures=0), unit=ok; developer SUCCESS adding e2e=ok and coverage=100 threshold=60; a deliberately broken local copy (one failing expectation) ends FAILURE exit 1 with the real JUnit XML published before the verdict (failures=1, verdict marker 1). The worker tramo on hodei-lab is NOT_RUN: the live release (rev20, base worker sha256:42d0bac7c5dfddac169b0367c6f781c798be8aa5759dc541982735148b1c8270) still links the typescript key to the baked worker-node template, and the first node publication exhausts the 20s tool-acquire slice (PKH-971 run-0056) until the SDK reseal of PKH-984 lands; neither is counted as worker PASS"
 }

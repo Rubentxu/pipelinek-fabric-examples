@@ -590,6 +590,77 @@ catálogo (sin soporte de plataforma), se mantiene la opción previa de compatib
 toolchain de siempre —imagen base con `yq` 4.53.3 instalado y los pasos `sh` directos, sin
 scopes—; el pipeline no cambia salvo quitar los dos bloques `withTools`/`withEnvironment`.
 
+## TypeScript sobre el worker universal (PKH-976)
+
+El canónico `typescript` corre sobre la imagen base única del contrato del worker universal
+(PKH-970), sin imagen `worker-node` horneada: la key nace del mismo digest base que
+`petclinic-maven` y su toolchain llega por identidad, activada por ámbito.
+
+- **Upstream fijado.** `nestjs/typescript-starter@3096ee7ccefed9afab2835f903ea9ad0956d62c5`
+  (HEAD del upstream al adoptar; el pin no se ha movido en esta tarea). Licencia **MIT**
+  declarada en `package.json` (y en la raíz del lockfile); el upstream no trae fichero
+  `LICENSE` en ese commit, y no se inventa ninguno.
+- **Gestor: npm**, fijado por el upstream con `package-lock.json` (`lockfileVersion` 3).
+  El upstream no declara `engines` ni `packageManager`: no hay restricción declarada que
+  Node 22.23.5 viole, y `npm ci` es el único modo reproducible (sin lockfile, `prepare`
+  se niega antes de instalar nada).
+- **Comandos naturales** (scripts del propio upstream; el pipeline no lo modifica):
+
+  | Stage | Comando |
+  |---|---|
+  | `quality` | `npm run lint` (oxlint) |
+  | `build` | `npm run build` (`nest build` → `dist/main.js`) |
+  | `unit` | `npm run test` (Vitest) |
+  | `e2e` | `npm run test:e2e` (Vitest) |
+  | `coverage` | `npm run test:cov` (Vitest + `@vitest/coverage-v8`) |
+  | imagen | `node dist/main` (el `start:prod` del upstream) |
+
+- **Herramientas por identidad.** `node 22.23.5` (linux-x64) con `withTools` alrededor de
+  `prepare`/`quality`/`build`/`unit`/`e2e`/`coverage`/`package`; `crane 0.22.1` en
+  `publish`/`manifests` y `kubectl 1.34.0` en `deliver` (solo `real-ci` con publicación).
+  Las recetas viven en `worker/process/tooling/tools-catalogue.json` de PipelinekFabric
+  (`f2f1f9de`); el pipeline fija nombre y versión exacta, y el digest de árbol lo fija la
+  publicación en el catálogo (PKH-971) — no se copia un digest inventado. `git` viene en
+  la imagen base. Un stage que el perfil no corre no adquiere herramienta: declara
+  `NOT_RUN` con su motivo. Un fallo de adquisición es infraestructura nombrada, nunca
+  fallback silencioso a la imagen horneada.
+- **Informes nativos, sin conversión ni parseo compensatorio.** El JUnit es el del reporter
+  `junit` propio de Vitest, publicado con recibo tipado (`junitResults`) antes de
+  reproducir el veredicto, y la cobertura es el `lcov.info` nativo de `@vitest/coverage-v8`.
+  El veredicto es el código de salida de la suite (marcador + replay); los totales ya no se
+  reconstruyen raspando el log de Vitest, viven en el recibo JUnit. Lo que una suite no
+  ejecuta declara `NOT_RUN`: ninguna ausencia se disfraza de cero.
+
+**Adopción.** 1) Fija `TS_SOURCE_URL`/`TS_SOURCE_COMMIT` en el manifiesto (o en tus
+`overridable`) y no edites el upstream para que el ejemplo pase. 2) Crea el job desde
+`jobs/typescript.job.json` (el catálogo es `tools/catalog.py`). 3) En el despliegue,
+enlaza la key `typescript` a la plantilla base universal, no a `worker-node`: hoy el vivo
+de hodei-lab (rev. 20) aún enlaza la plantilla horneada `pkh825`, mientras el repo de
+Fabric ya declara `workers.toolchainTemplates` vacío en `values-hodei-lab.yaml`
+(`f2f1f9de`); aplicar ese valor es paso del operador, con el rollback documentado en su
+`HODEI-LAB.md`. 4) El primer run publica Node 22.23.5 en el catálogo: puede agotar la
+slice de 20 s de adquisición de herramientas (run-0056 de PKH-971) hasta el resellado del
+SDK de PKH-984; si ocurre, se declara `NOT_RUN` con esa causa, sin compensarla con la
+imagen horneada. 5) `real-ci` con `TS_PUBLISH=true` exige además `crane`/`kubectl` por
+identidad, registro, cluster y la credencial `typescript-staging-kubeconfig`.
+
+**Ejercicio formativo.** Corre `quick` y verifica en consola `source-commit=<pin>`,
+`node-version=v22.23.5`, `quality=ok`, `build=dist/main.js`, `junit-report=...`, `unit=ok`.
+En **tu** clon del starter rompe una expectativa y repite: el stage cae en rojo, pero el
+XML real (`failures=1`) ya está publicado — publicar primero, fallar después — y el run
+acaba `FAILURE`. Restaura tu clon, corre `developer` (en el upstream fijado,
+`coverage=100 threshold=60`), y comprueba los rechazos baratos: `TS_COVERAGE_MIN=101` y
+un perfil inválido salen con código 2 antes de clonar nada.
+
+**Límites.** El tramo de worker en hodei-lab es hoy `NOT_RUN` (rev. 20 con la plantilla
+horneada enlazada + PKH-984 pendiente); lo medido en local —raíz de herramientas
+instalada por identidad desde la receta del catálogo— es `quick`/`developer` en
+`SUCCESS` y el negativo en `FAILURE` con JUnit publicado, y no cuenta como PASS del
+worker. El carril de objetos sigue pendiente para este ejemplo (PKH-378, deuda ya
+declarada arriba: `artifacts` usa aún `archiveArtifacts`). `containers` exige un motor
+en el worker; sin motor declara `NOT_RUN` honesto. Nada publica ni despliega por
+defecto: `TS_PUBLISH=false`.
+
 ## Revalidación de pins upstream
 
 Cada canónico fija su upstream en un commit. `python3 tools/check-pins.py` comprueba, sin

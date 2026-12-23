@@ -8,6 +8,7 @@ metadata:
     upstream: nestjs/typescript-starter
     upstream-commit: 3096ee7ccefed9afab2835f903ea9ad0956d62c5
     license: MIT declared in package.json; the upstream ships no LICENSE file at the pinned commit
+    tools: node 22.23.5, crane 0.22.1 and kubectl 1.34.0 (linux-x64) by identity from the Fabric tools catalogue on the universal base worker; no baked toolchain image
 spec:
   requirements:
     cpu: 2.0
