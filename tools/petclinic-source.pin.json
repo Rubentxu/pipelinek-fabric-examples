@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.petclinic-source/1",
-  "examplesCommit": "1b6c36b6abcc8d122064f1bd5b35b29ca3d39060",
+  "examplesCommit": "746611609001b603d1f9402ba490a4aa398a17a1",
   "canonical": [
     {
       "path": "pipelines/petclinic-maven.pipeline.kts",
@@ -20,7 +20,7 @@
       "path": "pipelines/petclinic.pipeline.kts",
       "kind": "divergente",
       "reason": "harness env binding E2E_* and stable laboratory body; stages and Maven commands follow the lab canonical, values come from the harness",
-      "sha256": "a4dd0dd4f7d40c5546931f0151cd01a1c779d06d960d8689cd72ff87a5093e19"
+      "sha256": "ccb5d54641c483f52f64b54683381ab708c21cfa5f4fe1dbb913235fcd4f5f75"
     },
     {
       "repo": "pipeline-kotlin",
