@@ -1,5 +1,6 @@
 // The canonical FastAPI pipeline: the full-stack template, Python/uv edition.
 
+import dev.rubentxu.pipeline.v2.domain.tool.ToolRequirement
 import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
@@ -16,6 +17,12 @@ pipeline {
         string("FASTAPI_STAGING_NAMESPACE", required = false)
         string("FASTAPI_DATABASE_URL", required = false)
     }
+
+    // Tools arrive by identity over the base worker (Fabric tools catalogue), never baked into an image.
+    val pythonTool = ToolRequirement("python", "3.14.11")
+    val uvTool = ToolRequirement("uv", "0.9.30")
+    val craneTool = ToolRequirement("crane", "0.22.1")
+    val kubectlTool = ToolRequirement("kubectl", "1.34.0")
 
     // Private app values are absent here: env.sh persists, so they bind per stage instead.
     val exportedVariables = listOf(
@@ -159,25 +166,6 @@ pipeline {
                 # Reproducibility is the lockfile's promise: without it, `--frozen` has nothing to freeze.
                 test -f uv.lock
                 echo lockfile=present
-                cat > "${'$'}FASTAPI_WORK_DIR/summary.sh" <<'HELPER'
-                #!/bin/sh
-                log="${'$'}1"
-                line=${'$'}(grep -E '^=+ .+ in [0-9.]+s? =+$' "${'$'}log" | tail -1)
-                if [ -z "${'$'}line" ]; then
-                  echo "the log says nothing about the tests" >&2
-                  exit 1
-                fi
-                count() {
-                  echo "${'$'}line" | grep -oE "[0-9]+ ${'$'}1[a-z]*" | head -1 | grep -oE "[0-9]+" || true
-                }
-                passed=${'$'}(count passed); [ -n "${'$'}passed" ] || passed=0
-                failed=${'$'}(count fail); [ -n "${'$'}failed" ] || failed=0
-                errors=${'$'}(count error); [ -n "${'$'}errors" ] || errors=0
-                skipped=${'$'}(count skip); [ -n "${'$'}skipped" ] || skipped=0
-                total=${'$'}(( passed + failed + errors + skipped ))
-                echo "${'$'}total ${'$'}failed ${'$'}errors ${'$'}skipped"
-                HELPER
-                chmod +x "${'$'}FASTAPI_WORK_DIR/summary.sh"
                 cat > "${'$'}FASTAPI_WORK_DIR/db-check.py" <<'DBCHECK'
                 import socket
                 import sys
@@ -197,24 +185,31 @@ pipeline {
             """.trimIndent())
         }
         stage("quality") {
-            sh(stageOrSkip("quality", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                cd "${'$'}FASTAPI_WORK_DIR/project"
-                if ! uv sync --frozen > "${'$'}FASTAPI_WORK_DIR/quality.log" 2>&1; then
-                  tail -40 "${'$'}FASTAPI_WORK_DIR/quality.log"
-                  exit 1
-                fi
-                cd backend
-                # The project's own lint gate (scripts/lint.sh), minus `ty`: quality stays cheap.
-                for gate in "ruff check app scripts" "ruff format --check app scripts" "mypy app"; do
-                  if ! uv run ${'$'}gate >> "${'$'}FASTAPI_WORK_DIR/quality.log" 2>&1; then
-                    tail -40 "${'$'}FASTAPI_WORK_DIR/quality.log"
-                    exit 1
-                  fi
-                done
-                echo quality=ok
-            """.trimIndent()))
+            val qualityReason = reasonToSkip("quality")
+            if (qualityReason != null) {
+                sh("echo quality=NOT_RUN reason=$qualityReason")
+            } else {
+                withTools(pythonTool, uvTool) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        cd "${'$'}FASTAPI_WORK_DIR/project"
+                        if ! uv sync --frozen > "${'$'}FASTAPI_WORK_DIR/quality.log" 2>&1; then
+                          tail -40 "${'$'}FASTAPI_WORK_DIR/quality.log"
+                          exit 1
+                        fi
+                        cd backend
+                        # The project's own lint gate (scripts/lint.sh), minus `ty`: quality stays cheap.
+                        for gate in "ruff check app scripts" "ruff format --check app scripts" "mypy app"; do
+                          if ! uv run ${'$'}gate >> "${'$'}FASTAPI_WORK_DIR/quality.log" 2>&1; then
+                            tail -40 "${'$'}FASTAPI_WORK_DIR/quality.log"
+                            exit 1
+                          fi
+                        done
+                        echo quality=ok
+                    """.trimIndent())
+                }
+            }
         }
         stage("unit") {
             val unitScript = stageOrSkip("unit", withFragments("""
@@ -276,23 +271,22 @@ pipeline {
                 verdict=${'$'}suite_status
                 if [ "${'$'}suite_status" != "0" ]; then
                   tail -40 "${'$'}FASTAPI_WORK_DIR/unit.log"
-                elif summary=${'$'}(sh "${'$'}FASTAPI_WORK_DIR/summary.sh" "${'$'}FASTAPI_WORK_DIR/unit.log" 2>/dev/null); then
-                  set -- ${'$'}summary
-                  echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
-                    verdict=1
-                  fi
-                else
-                  verdict=1
                 fi
+                # pytest exits 5 when it collects nothing, so the verdict needs no parsed log.
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/unit/verdict"
             """.trimIndent()))
             // developer/real-ci bind the app secrets for this step only; quick runs unbound.
-            if (reasonToSkip("unit") == null && activeProfile != "quick") {
-                withCredentials(listOf(
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
-                )) { sh(unitScript) }
+            if (reasonToSkip("unit") == null) {
+                withTools(pythonTool, uvTool) {
+                    if (activeProfile != "quick") {
+                        withCredentials(listOf(
+                            dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                            dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                        )) { sh(unitScript) }
+                    } else {
+                        sh(unitScript)
+                    }
+                }
             } else {
                 sh(unitScript)
             }
@@ -335,23 +329,18 @@ pipeline {
                 verdict=${'$'}suite_status
                 if [ "${'$'}suite_status" != "0" ]; then
                   tail -40 "${'$'}FASTAPI_WORK_DIR/integration.log"
-                elif summary=${'$'}(sh "${'$'}FASTAPI_WORK_DIR/summary.sh" "${'$'}FASTAPI_WORK_DIR/integration.log" 2>/dev/null); then
-                  set -- ${'$'}summary
-                  echo integration-tests=${'$'}1 integration-failures=${'$'}2 integration-errors=${'$'}3 integration-skipped=${'$'}4
-                  if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ] || [ "${'$'}1" = "0" ]; then
-                    verdict=1
-                  fi
-                else
-                  verdict=1
                 fi
+                # pytest exits 5 when it collects nothing, so the verdict needs no parsed log.
                 echo "${'$'}verdict" > "${'$'}workspace/junit-reports/integration/verdict"
             """.trimIndent()))
             // This stage only runs in developer/real-ci: bind the app secrets for this step.
             if (reasonToSkip("integration") == null) {
-                withCredentials(listOf(
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
-                )) { sh(integrationScript) }
+                withTools(pythonTool, uvTool) {
+                    withCredentials(listOf(
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                    )) { sh(integrationScript) }
+                }
             } else {
                 sh(integrationScript)
             }
@@ -389,10 +378,12 @@ pipeline {
             """.trimIndent()))
             // This stage only runs in developer/real-ci: bind the app secrets for this step.
             if (reasonToSkip("migrations") == null) {
-                withCredentials(listOf(
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
-                )) { sh(migrationsScript) }
+                withTools(pythonTool, uvTool) {
+                    withCredentials(listOf(
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                    )) { sh(migrationsScript) }
+                }
             } else {
                 sh(migrationsScript)
             }
@@ -417,21 +408,28 @@ pipeline {
             """.trimIndent()))
         }
         stage("package") {
-            sh(stageOrSkip("package", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                cd "${'$'}FASTAPI_WORK_DIR/project"
-                if ! uv build --package app --out-dir dist > "${'$'}FASTAPI_WORK_DIR/package.log" 2>&1; then
-                  tail -40 "${'$'}FASTAPI_WORK_DIR/package.log"
-                  exit 1
-                fi
-                if ! uv export --frozen --no-dev --no-emit-project --package app > dist/requirements.sbom.txt 2> "${'$'}FASTAPI_WORK_DIR/sbom.log"; then
-                  tail -40 "${'$'}FASTAPI_WORK_DIR/sbom.log"
-                  exit 1
-                fi
-                ls dist/*.whl
-                test -s dist/requirements.sbom.txt
-            """.trimIndent()))
+            val packageReason = reasonToSkip("package")
+            if (packageReason != null) {
+                sh("echo package=NOT_RUN reason=$packageReason")
+            } else {
+                withTools(pythonTool, uvTool) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        cd "${'$'}FASTAPI_WORK_DIR/project"
+                        if ! uv build --package app --out-dir dist > "${'$'}FASTAPI_WORK_DIR/package.log" 2>&1; then
+                          tail -40 "${'$'}FASTAPI_WORK_DIR/package.log"
+                          exit 1
+                        fi
+                        if ! uv export --frozen --no-dev --no-emit-project --package app > dist/requirements.sbom.txt 2> "${'$'}FASTAPI_WORK_DIR/sbom.log"; then
+                          tail -40 "${'$'}FASTAPI_WORK_DIR/sbom.log"
+                          exit 1
+                        fi
+                        ls dist/*.whl
+                        test -s dist/requirements.sbom.txt
+                    """.trimIndent())
+                }
+            }
         }
         stage("coverage") {
             val coverageScript = stageOrSkip("coverage", withFragments("""
@@ -466,10 +464,12 @@ pipeline {
             """.trimIndent()))
             // This stage only runs in real-ci: bind the app secrets for this step.
             if (reasonToSkip("coverage") == null) {
-                withCredentials(listOf(
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
-                    dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
-                )) { sh(coverageScript) }
+                withTools(pythonTool, uvTool) {
+                    withCredentials(listOf(
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-secret-key", "FASTAPI_SECRET_KEY"),
+                        dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.string("fastapi-first-superuser-password", "FASTAPI_FIRST_SUPERUSER_PASSWORD"),
+                    )) { sh(coverageScript) }
+                }
             } else {
                 sh(coverageScript)
             }
@@ -513,7 +513,12 @@ pipeline {
             """.trimIndent()))
         }
         stage("manifests") {
-            sh(stageOrSkip("manifests", """
+            val manifestsReason = reasonToSkip("manifests")
+            if (manifestsReason != null) {
+                sh("echo manifests=NOT_RUN reason=$manifestsReason")
+            } else {
+                withTools(craneTool) {
+                    sh("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 DIGEST=${'$'}(crane digest "${'$'}FASTAPI_PUSH_REGISTRY/${'$'}FASTAPI_IMAGE_REPOSITORY:${'$'}FASTAPI_IMAGE_TAG")
@@ -576,13 +581,16 @@ pipeline {
                 }
                 MANIFEST
                 echo manifests=written digest=${'$'}DIGEST
-            """.trimIndent()))
+                    """.trimIndent())
+                }
+            }
         }
         stage("deliver") {
             val reason = reasonToSkip("deliver")
             if (reason != null) {
                 sh("echo deliver=NOT_RUN reason=$reason")
             } else {
+                withTools(kubectlTool) {
                 withCredentials(dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("fastapi-staging-kubeconfig", "E2E_KUBECONFIG")) {
                     sh("""
                         set -eu
@@ -607,6 +615,7 @@ pipeline {
                         kubectl delete deployment "${'$'}FASTAPI_STAGING_SERVICE" --ignore-not-found --wait=true
                         kubectl delete service "${'$'}FASTAPI_STAGING_SERVICE" --ignore-not-found
                     """.trimIndent())
+                }
                 }
             }
         }

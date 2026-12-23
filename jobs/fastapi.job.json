@@ -6,10 +6,10 @@
   "pipeline": "pipelines/fastapi.pipeline.kts",
   "manifest": "pipelines/fastapi.pipeline.yaml",
   "defaultProfile": "quick",
-  "demonstrates": "A real Python backend end to end: frozen uv lock, Ruff and mypy, tests with JUnit published, migrations against a database when one is reachable, wheel and image by digest, ephemeral staging.",
+  "demonstrates": "A real Python backend end to end on the universal base worker: python 3.14.11 and uv 0.9.30 (plus crane 0.22.1 and kubectl 1.34.0 in real-ci) activated by identity from the Fabric tools catalogue around the stages that use them, frozen uv lock, Ruff and mypy, each suite's verdict from the pytest exit code with its real junit.xml published first, migrations against a database when one is reachable, wheel and image by digest, ephemeral staging. No toolchain template image is linked to this key.",
   "needs": [
     "network to github.com and PyPI",
-    "a Python/uv toolchain template",
+    "the base worker by platform digest (the same worker image family as the Maven canonical) with the Fabric tools catalogue carrying python 3.14.11 and uv 0.9.30 for linux-x64 (worker/process/tooling/tools-catalogue.json at PipelinekFabric f2f1f9de873cf291011fff8de0c0fc34404adb4a); git comes with the base image",
     "developer and real-ci: a reachable PostgreSQL",
     "developer and real-ci: credentials fastapi-secret-key and fastapi-first-superuser-password registered in the store (quick needs none: ephemeral scaffolding values)",
     "real-ci with publication: a registry and a cluster"
@@ -21,7 +21,7 @@
   "expect": "success",
   "tour": {
     "status": "NOT_RUN",
-    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs uv and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+    "reason": "the live worker tramo on hodei-lab is NOT_RUN: the first publish of each language toolchain exhausts the Core 20s slice (provider-timeout) -- python run-0049 and uv run-0051 in PKH-971 -- and the remedy (reseal the SDK with renewToolAcquire) is PKH-984, still in flight; until it lands, this same pipeline is not declared PASS on the universal worker. The local tour worker also lacks the tools catalogue, so it is not run there either"
   },
   "gaps": []
 }

@@ -7,6 +7,7 @@ metadata:
   annotations:
     upstream: fastapi/full-stack-fastapi-template
     upstream-commit: aabb90126964a164e02aff39e7c385bb0598236d
+    license: MIT
     certification: PKH-042 owns the full credential-backed certification; it consumes this canonical reference
 spec:
   requirements:
