@@ -1,7 +1,6 @@
 // The credentials pipeline: a secret that exists only inside the block that needs it.
 
 import dev.rubentxu.pipeline.v2.dsl.StepSpec
-import dev.rubentxu.pipeline.v2.sdk.junit.step.junitResults
 
 pipeline {
     val exportedVariables = listOf(
@@ -78,29 +77,18 @@ pipeline {
             """))
         }
         stage("unit") {
+            // Maven runs direct, so its output is the console log seen live while the
+            // suite runs; only the exit status is echoed, and the native publication
+            // below renders the verdict over the XML the suite wrote.
             sh(stageOrSkip("unit", bash("""
                 set -eu
                 $loadEnv
-                workspace="§PWD"
-                mkdir -p "§workspace/junit-reports/unit"
                 cd "§CRED_WORK_DIR/project"
                 status=0
-                ./mvnw -B -Dmaven.repo.local="§CRED_WORK_DIR/m2" test -Dtest='ValidatorTests,OwnerTests,VetTests,PetValidatorTests' -DfailIfNoTests=false > "§CRED_WORK_DIR/unit.log" 2>&1 || status=§?
-                { echo '<testsuites>'
-                  for report in target/surefire-reports/TEST-*.xml; do
-                    [ -f "§report" ] && sed -n '/<testsuite/,/<\/testsuite>/p' "§report"
-                  done
-                  echo '</testsuites>'
-                } > "§workspace/junit-reports/unit/junit.xml"
-                [ "§status" = "0" ] || tail -40 "§CRED_WORK_DIR/unit.log"
-                echo "§status" > "§workspace/junit-reports/unit/verdict"
+                ./mvnw -B -ntp -Dmaven.repo.local="§CRED_WORK_DIR/m2" test -Dtest='ValidatorTests,OwnerTests,VetTests,PetValidatorTests' -DfailIfNoTests=false || status=§?
+                echo "unit-maven-status=§status"
             """)))
-            if (reasonToSkip("unit") == null) junitResults("junit-reports/unit/junit.xml", ".", failOnFailure = false)
-            sh(stageOrSkip("unit", bash("""
-                set -eu
-                [ "§(cat junit-reports/unit/verdict 2>/dev/null || echo none)" = "0" ] || { echo "the unit suite failed" >&2; exit 1; }
-                echo unit=ok
-            """)))
+            if (reasonToSkip("unit") == null) publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
         }
         stage("package") {
             sh(stageOrSkip("package", bash("""
@@ -108,7 +96,7 @@ pipeline {
                 $loadEnv
                 workspace="§PWD"
                 cd "§CRED_WORK_DIR/project"
-                ./mvnw -B -q -Dmaven.repo.local="§CRED_WORK_DIR/m2" -DskipTests package > "§CRED_WORK_DIR/package.log" 2>&1 || { tail -40 "§CRED_WORK_DIR/package.log"; exit 1; }
+                ./mvnw -B -ntp -Dmaven.repo.local="§CRED_WORK_DIR/m2" -DskipTests package
                 mkdir -p "§workspace/artifacts"
                 cp target/*.jar "§workspace/artifacts/"
                 echo packaged=§(sha256sum "§workspace"/artifacts/*.jar | cut -d' ' -f1)
