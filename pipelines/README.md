@@ -661,6 +661,71 @@ declarada arriba: `artifacts` usa aún `archiveArtifacts`). `containers` exige u
 en el worker; sin motor declara `NOT_RUN` honesto. Nada publica ni despliega por
 defecto: `TS_PUBLISH=false`.
 
+## `productcatalog-go` en el worker universal (PKH-978)
+
+El canónico Go corre como los demás canónicos: sobre la **imagen base del worker** del
+despliegue (el mismo digest que usa la referencia Maven en la misma plataforma), sin plantilla
+`worker-go` enlazada a su key. Go llega por identidad con
+`withTools(ToolRequirement("go", "1.27.4"))` alrededor de las etapas que lo usan
+(`quality`, `unit`, `race`, `coverage`, `package`); `crane` 0.22.1 y `kubectl` 1.34.0 llegan
+igual, por identidad, en `manifests` y `deliver` de `real-ci`. La receta que produce Go es la
+del catálogo que la imagen base trae (`core:go@1.27.4` en
+`PipelinekFabric/worker/process/tooling/tools-catalogue.json`, fuente
+`https://go.dev/dl/go1.27.4.linux-amd64.tar.gz`): si la activación no cuadra (versión, digest o
+plataforma), el scope se niega por su nombre antes de correr el cuerpo y **no hay fallback** a
+ninguna imagen especializada ni a una descarga no autorizada —se distingue el fallo de
+aprovisionamiento del fallo de la aplicación—.
+
+**Upstream fijado (no se inventa proyecto ni se retoca para pasar).** Repositorio
+`GoogleCloudPlatform/microservices-demo`, commit
+`c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712`, slice `src/productcatalogservice`, licencia
+Apache-2.0 (la del repo en esa revisión). Su `go.mod` declara `go 1.25.8` y
+`toolchain go1.27.1`: el Go 1.27.4 activado lo satisface en local (`GOTOOLCHAIN=local`, que el
+pipeline fija: el compilador es el que la activación nombró, no otro que Go descargue). La
+revalidación barata del pin es `python3 tools/check-pins.py productcatalog-go`.
+
+**Comandos naturales e informes, sin conversión a JUnit.** Cada etapa corre el comando propio
+del upstream: `go build ./...` + `go vet ./...` (quality), `go test -v ./...` (unit y, con
+`-race`, race), `go test -coverprofile=… .` + `go tool cover -func` (coverage, solo el paquete
+del servicio: `genproto` es protobuf generado y queda fuera del suelo), `go mod verify` +
+`go build -trimpath` + `go version -m` (package) y el `Dockerfile` propio del servicio
+(publish). Go no emite JUnit XML y el pipeline **no lo convierte**: los informes nativos son el
+log de `go test`, el `coverprofile` y el inventario de módulos que el binario lleva embebido; las
+líneas `unit-tests=…` son evidencia de consola y el veredicto es el código de salida de
+`go test` (una suite con cero tests se niega, nunca cuenta como verde). Lo que el worker base
+no trae se declara, no se simula: `race` dice `NOT_RUN` sin compilador C (el detector es cgo),
+`containers` dice `NOT_RUN` sin motor de contenedores o sin imagen toolchain OCI fijada por
+digest, y `publish` exige el motor porque construye el `Dockerfile` del servicio.
+
+**Adopción.** El job se crea desde [`../jobs/productcatalog-go.job.json`](../jobs/productcatalog-go.job.json)
+enlazado a la plantilla **base** del despliegue (no a una `worker-go`), con los `overridable`
+del manifiesto como entorno del run. En local, el mismo fichero corre contra un tools root que
+lleve el árbol `go/1.27.4` por identidad (`PIPELINEK_TOOLS_ROOT`), igual que el ejemplo de
+`toolchain-environment` instala `yq`:
+
+```bash
+export GO_PROFILE=quick GO_WORK_DIR=$PWD/productcatalog-go-work GO_PUBLISH=false \
+       GO_TOOLCHAIN_VERSION=1.27.4 GO_COVERAGE_MIN=10 \
+       GO_SOURCE_URL=https://github.com/GoogleCloudPlatform/microservices-demo.git \
+       GO_SOURCE_COMMIT=c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712 \
+       GO_SERVICE_DIR=src/productcatalogservice GO_APP_PORT=3550 \
+       GO_STAGING_SERVICE=productcatalog-go-staging
+PIPELINEK_TOOLS_ROOT=<tools-root> pipelinek run --db run.db --control-root ctl \
+  pipelines/productcatalog-go.pipeline.kts
+```
+
+**Ejercicio formativo (con este mismo pipeline).** 1) Corre `quick` y fija en la consola las
+líneas `go-at=…`, `quality=ok toolchain=go1.27.4`, `unit-tests=4 …` y `source-commit=c7cb6d5…`:
+nombran la herramienta activada, el upstream y el conteo. 2) Repite con `GO_PROFILE=developer`
+y un suelo imposible por entorno (`GO_COVERAGE_MIN=100`): la etapa `coverage` se niega enseñando
+el porcentaje real frente al suelo —el pipeline no fabrica el verde—. 3) Copia el fichero a un
+temporal, cambia la copia a `ToolRequirement("go", "1.27.3")` y córrela en `quick`: el scope se
+niega por nombre sin ejecutar `quality`; la copia se tira, el canónico no se toca. 4) Sube el
+suelo solo en tu copia del manifiesto si quieres ver la admisión negando el valor antes de
+arrancar. Al mover el upstream: commit nuevo en `GO_SOURCE_COMMIT` y en la anotación
+`upstream-commit` del manifiesto (deben coincidir), `check-pins.py` en verde y re-sellado de
+`tools/canonical-catalog.pin.json` en el commit siguiente, como manda el pin.
+
 ## Revalidación de pins upstream
 
 Cada canónico fija su upstream en un commit. `python3 tools/check-pins.py` comprueba, sin

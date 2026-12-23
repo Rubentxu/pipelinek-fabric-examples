@@ -28,7 +28,7 @@ spec:
       description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
     GO_TOOLCHAIN_VERSION:
       default: "1.27.4"
-      description: "the Go version the quick evidence was measured with; the quality stage refuses any other compiler. Override deliberately, when the reference moves to a new toolchain"
+      description: "the activated Go version the pipeline pins by identity (withTools go 1.27.4 from the Fabric tools catalogue on the base worker); the quality stage refuses any other activated compiler. Move it together with the catalogue recipe and the pipeline pin, never alone"
     GO_COVERAGE_MIN:
       default: "10"
       description: "the floor of statement coverage, in whole percent, over the service package (genproto is generated and excluded from the floor)"

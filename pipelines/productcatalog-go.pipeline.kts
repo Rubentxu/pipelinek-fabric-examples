@@ -1,5 +1,7 @@
 // The canonical Go pipeline: productcatalogservice from GoogleCloudPlatform/microservices-demo.
 
+import dev.rubentxu.pipeline.v2.domain.tool.ToolRequirement
+
 pipeline {
     // The parameters the pipeline declares it accepts: the name, the type and the closed set.
     parameters {
@@ -159,102 +161,135 @@ pipeline {
             """.trimIndent())
         }
         stage("quality") {
-            sh(stageOrSkip("quality", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                if ! command -v go > /dev/null 2>&1; then
-                  echo "refused: the quick profile compiles with the host toolchain and there is no go on the PATH" >&2
-                  exit 2
-                fi
-                observed=${'$'}(go env GOVERSION)
-                if [ "${'$'}observed" != "go${'$'}GO_TOOLCHAIN_VERSION" ]; then
-                  echo "refused: the host toolchain is ${'$'}observed and the manifest pins go${'$'}GO_TOOLCHAIN_VERSION" >&2
-                  exit 2
-                fi
-                cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                if ! go build ./... > "${'$'}GO_WORK_DIR/quality.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/quality.log"
-                  exit 1
-                fi
-                if ! go vet ./... >> "${'$'}GO_WORK_DIR/quality.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/quality.log"
-                  exit 1
-                fi
-                echo quality=ok toolchain=${'$'}observed
-            """.trimIndent()))
+            val reason = reasonToSkip("quality")
+            if (reason != null) {
+                sh("echo quality=NOT_RUN reason=$reason")
+            } else {
+                // Go arrives by identity on the base worker; no image carries it baked in.
+                withTools(ToolRequirement("go", "1.27.4")) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        if ! command -v go > /dev/null 2>&1; then
+                          echo "refused: the activated go toolchain is not on the PATH" >&2
+                          exit 2
+                        fi
+                        observed=${'$'}(go env GOVERSION)
+                        if [ "${'$'}observed" != "go${'$'}GO_TOOLCHAIN_VERSION" ]; then
+                          echo "refused: the activated toolchain is ${'$'}observed and the manifest pins go${'$'}GO_TOOLCHAIN_VERSION" >&2
+                          exit 2
+                        fi
+                        echo go-at=${'$'}(command -v go)
+                        cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
+                        if ! go build ./... > "${'$'}GO_WORK_DIR/quality.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/quality.log"
+                          exit 1
+                        fi
+                        if ! go vet ./... >> "${'$'}GO_WORK_DIR/quality.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/quality.log"
+                          exit 1
+                        fi
+                        echo quality=ok toolchain=${'$'}observed
+                    """.trimIndent())
+                }
+            }
         }
         stage("unit") {
-            sh(stageOrSkip("unit", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                if ! go test -v ./... > "${'$'}GO_WORK_DIR/unit.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/unit.log"
-                  exit 1
-                fi
-                summary=${'$'}(sh "${'$'}GO_WORK_DIR/summary.sh" "${'$'}GO_WORK_DIR/unit.log")
-                set -- ${'$'}summary
-                echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
-                if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
-                  echo "the unit suite failed" >&2
-                  exit 1
-                fi
-                if [ "${'$'}1" = "0" ]; then
-                  echo "the unit suite ran no test at all" >&2
-                  exit 1
-                fi
-            """.trimIndent()))
+            val reason = reasonToSkip("unit")
+            if (reason != null) {
+                sh("echo unit=NOT_RUN reason=$reason")
+            } else {
+                // The verdict is the exit code of go test; the counts below are evidence, not the verdict.
+                withTools(ToolRequirement("go", "1.27.4")) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
+                        if ! go test -v ./... > "${'$'}GO_WORK_DIR/unit.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/unit.log"
+                          exit 1
+                        fi
+                        summary=${'$'}(sh "${'$'}GO_WORK_DIR/summary.sh" "${'$'}GO_WORK_DIR/unit.log")
+                        set -- ${'$'}summary
+                        echo unit-tests=${'$'}1 unit-failures=${'$'}2 unit-errors=${'$'}3 unit-skipped=${'$'}4
+                        if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
+                          echo "the unit suite failed" >&2
+                          exit 1
+                        fi
+                        if [ "${'$'}1" = "0" ]; then
+                          echo "the unit suite ran no test at all" >&2
+                          exit 1
+                        fi
+                    """.trimIndent())
+                }
+            }
         }
         stage("race") {
-            sh(stageOrSkip("race", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                if ! command -v gcc > /dev/null 2>&1 && ! command -v clang > /dev/null 2>&1; then
-                  echo race=NOT_RUN reason=no-c-compiler-for-the-race-detector
-                  exit 0
-                fi
-                cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                if ! go test -race -v ./... > "${'$'}GO_WORK_DIR/race.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/race.log"
-                  exit 1
-                fi
-                summary=${'$'}(sh "${'$'}GO_WORK_DIR/summary.sh" "${'$'}GO_WORK_DIR/race.log")
-                set -- ${'$'}summary
-                echo race-tests=${'$'}1 race-failures=${'$'}2 race-errors=${'$'}3 race-skipped=${'$'}4
-                if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
-                  echo "the race suite failed" >&2
-                  exit 1
-                fi
-                if [ "${'$'}1" = "0" ]; then
-                  echo "the race suite ran no test at all" >&2
-                  exit 1
-                fi
-            """.trimIndent()))
+            val reason = reasonToSkip("race")
+            if (reason != null) {
+                sh("echo race=NOT_RUN reason=$reason")
+            } else {
+                // The race detector is cgo: without a C compiler the suite cannot link, and the stage says NOT_RUN.
+                withTools(ToolRequirement("go", "1.27.4")) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        if ! command -v gcc > /dev/null 2>&1 && ! command -v clang > /dev/null 2>&1; then
+                          echo race=NOT_RUN reason=no-c-compiler-for-the-race-detector
+                          exit 0
+                        fi
+                        cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
+                        if ! go test -race -v ./... > "${'$'}GO_WORK_DIR/race.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/race.log"
+                          exit 1
+                        fi
+                        summary=${'$'}(sh "${'$'}GO_WORK_DIR/summary.sh" "${'$'}GO_WORK_DIR/race.log")
+                        set -- ${'$'}summary
+                        echo race-tests=${'$'}1 race-failures=${'$'}2 race-errors=${'$'}3 race-skipped=${'$'}4
+                        if [ "${'$'}2" != "0" ] || [ "${'$'}3" != "0" ]; then
+                          echo "the race suite failed" >&2
+                          exit 1
+                        fi
+                        if [ "${'$'}1" = "0" ]; then
+                          echo "the race suite ran no test at all" >&2
+                          exit 1
+                        fi
+                    """.trimIndent())
+                }
+            }
         }
         stage("coverage") {
-            sh(stageOrSkip("coverage", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                if ! go test -coverprofile="${'$'}GO_WORK_DIR/coverage.out" . > "${'$'}GO_WORK_DIR/coverage.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/coverage.log"
-                  exit 1
-                fi
-                total=${'$'}(go tool cover -func="${'$'}GO_WORK_DIR/coverage.out" | tail -1)
-                percent=${'$'}(echo "${'$'}total" | awk '{print ${'$'}NF}' | tr -d '%')
-                case "${'$'}percent" in
-                  ''|*[!0-9.]*|*.*.*)
-                    echo "the report of the coverage holds no line" >&2
-                    exit 1
-                    ;;
-                esac
-                percent=${'$'}(echo "${'$'}percent" | cut -d. -f1)
-                echo coverage=${'$'}percent threshold=${'$'}GO_COVERAGE_MIN
-                if [ "${'$'}percent" -lt "${'$'}GO_COVERAGE_MIN" ]; then
-                  echo "the coverage is under the floor the manifest declares" >&2
-                  exit 1
-                fi
-            """.trimIndent()))
+            val reason = reasonToSkip("coverage")
+            if (reason != null) {
+                sh("echo coverage=NOT_RUN reason=$reason")
+            } else {
+                // The coverprofile is Go's native report; its total line is read, never converted to JUnit.
+                withTools(ToolRequirement("go", "1.27.4")) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
+                        if ! go test -coverprofile="${'$'}GO_WORK_DIR/coverage.out" . > "${'$'}GO_WORK_DIR/coverage.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/coverage.log"
+                          exit 1
+                        fi
+                        total=${'$'}(go tool cover -func="${'$'}GO_WORK_DIR/coverage.out" | tail -1)
+                        percent=${'$'}(echo "${'$'}total" | awk '{print ${'$'}NF}' | tr -d '%')
+                        case "${'$'}percent" in
+                          ''|*[!0-9.]*|*.*.*)
+                            echo "the report of the coverage holds no line" >&2
+                            exit 1
+                            ;;
+                        esac
+                        percent=${'$'}(echo "${'$'}percent" | cut -d. -f1)
+                        echo coverage=${'$'}percent threshold=${'$'}GO_COVERAGE_MIN
+                        if [ "${'$'}percent" -lt "${'$'}GO_COVERAGE_MIN" ]; then
+                          echo "the coverage is under the floor the manifest declares" >&2
+                          exit 1
+                        fi
+                    """.trimIndent())
+                }
+            }
         }
         stage("containers") {
             sh(stageOrSkip("containers", """
@@ -288,21 +323,29 @@ pipeline {
             """.trimIndent()))
         }
         stage("package") {
-            sh(stageOrSkip("package", """
-                set -eu
-                . ${shellQuoted("$workDir/env.sh")}
-                cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
-                if ! go mod verify > "${'$'}GO_WORK_DIR/package.log" 2>&1; then
-                  tail -40 "${'$'}GO_WORK_DIR/package.log"
-                  exit 1
-                fi
-                mkdir -p "${'$'}GO_WORK_DIR/bin"
-                go build -trimpath -o "${'$'}GO_WORK_DIR/bin/productcatalogservice" . >> "${'$'}GO_WORK_DIR/package.log" 2>&1
-                go version -m "${'$'}GO_WORK_DIR/bin/productcatalogservice" > "${'$'}GO_WORK_DIR/module-inventory.txt"
-                test -s "${'$'}GO_WORK_DIR/module-inventory.txt"
-                ls -l "${'$'}GO_WORK_DIR/bin/productcatalogservice"
-                echo package=binary
-            """.trimIndent()))
+            val reason = reasonToSkip("package")
+            if (reason != null) {
+                sh("echo package=NOT_RUN reason=$reason")
+            } else {
+                // go version -m reads back the module graph the binary was built with, as its inventory.
+                withTools(ToolRequirement("go", "1.27.4")) {
+                    sh("""
+                        set -eu
+                        . ${shellQuoted("$workDir/env.sh")}
+                        cd "${'$'}GO_WORK_DIR/project/${'$'}GO_SERVICE_DIR"
+                        if ! go mod verify > "${'$'}GO_WORK_DIR/package.log" 2>&1; then
+                          tail -40 "${'$'}GO_WORK_DIR/package.log"
+                          exit 1
+                        fi
+                        mkdir -p "${'$'}GO_WORK_DIR/bin"
+                        go build -trimpath -o "${'$'}GO_WORK_DIR/bin/productcatalogservice" . >> "${'$'}GO_WORK_DIR/package.log" 2>&1
+                        go version -m "${'$'}GO_WORK_DIR/bin/productcatalogservice" > "${'$'}GO_WORK_DIR/module-inventory.txt"
+                        test -s "${'$'}GO_WORK_DIR/module-inventory.txt"
+                        ls -l "${'$'}GO_WORK_DIR/bin/productcatalogservice"
+                        echo package=binary
+                    """.trimIndent())
+                }
+            }
         }
         stage("artifacts") {
             sh(stageOrSkip("artifacts", """
@@ -340,8 +383,13 @@ pipeline {
             """.trimIndent()))
         }
         stage("manifests") {
-            // The staging deployment keeps the upstream promises of the service.
-            sh(stageOrSkip("manifests", """
+            val reason = reasonToSkip("manifests")
+            if (reason != null) {
+                sh("echo manifests=NOT_RUN reason=$reason")
+            } else {
+                // The staging deployment keeps the upstream promises; crane arrives by identity to name its digest.
+                withTools(ToolRequirement("crane", "0.22.1")) {
+                    sh("""
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 DIGEST=${'$'}(crane digest "${'$'}GO_PUSH_REGISTRY/${'$'}GO_IMAGE_REPOSITORY:${'$'}GO_IMAGE_TAG")
@@ -408,7 +456,9 @@ pipeline {
                 }
                 MANIFEST
                 echo manifests=written digest=${'$'}DIGEST
-            """.trimIndent()))
+                    """.trimIndent())
+                }
+            }
         }
         stage("deliver") {
             val reason = reasonToSkip("deliver")
@@ -416,7 +466,8 @@ pipeline {
                 sh("echo deliver=NOT_RUN reason=$reason")
             } else {
                 withCredentials(dev.rubentxu.pipeline.v2.dsl.StepSpec.CredentialsBinding.file("productcatalog-go-staging-kubeconfig", "E2E_KUBECONFIG")) {
-                    // The rollout completes only when the gRPC readiness probe passes.
+                    // kubectl arrives by identity inside the credential scope; the rollout ends when its probe passes.
+                    withTools(ToolRequirement("kubectl", "1.34.0")) {
                     sh("""
                         set -eu
                         . ${shellQuoted("$workDir/env.sh")}
@@ -432,6 +483,7 @@ pipeline {
                         kubectl delete deployment "${'$'}GO_STAGING_SERVICE" --ignore-not-found --wait=true
                         kubectl delete service "${'$'}GO_STAGING_SERVICE" --ignore-not-found
                     """.trimIndent())
+                    }
                 }
             }
         }

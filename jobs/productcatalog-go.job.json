@@ -6,11 +6,13 @@
   "pipeline": "pipelines/productcatalog-go.pipeline.kts",
   "manifest": "pipelines/productcatalog-go.pipeline.yaml",
   "defaultProfile": "quick",
-  "demonstrates": "A Go microservice end to end: static checks, unit tests, the race detector and coverage in developer, image by digest and staging in real-ci.",
+  "demonstrates": "A Go microservice end to end on the base worker: go 1.27.4 activated by identity with withTools (Fabric tools catalogue, no worker-go template), static checks, unit tests, the race detector and coverage in developer, image by digest and staging in real-ci with crane and kubectl likewise by identity.",
   "needs": [
     "network to github.com and the Go module proxy",
-    "a Go toolchain template",
-    "real-ci with publication: a registry and a cluster"
+    "the base worker image of the deployment (the same worker digest the other canonicals run on this platform) with a tools scope that can produce go 1.27.4 from the Fabric tools catalogue (worker/process/tooling/tools-catalogue.json in PipelinekFabric, recipe core:go@1.27.4); no Go toolchain template linked to this key",
+    "developer race stage: a C compiler (gcc or clang) on the worker, else the stage reports race=NOT_RUN with its reason",
+    "real-ci containers and publish stages: a container engine (docker) reachable from the worker, else containers reports NOT_RUN with its reason; publish requires it",
+    "real-ci with publication: a registry and a cluster, crane 0.22.1 and kubectl 1.34.0 by identity (same catalogue), and the productcatalog-go-staging-kubeconfig credential registered"
   ],
   "duration": {
     "quick": "not measured here",
@@ -19,7 +21,8 @@
   "expect": "success",
   "tour": {
     "status": "NOT_RUN",
-    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only; this example needs a Go toolchain and git on the worker (a toolchain template) and network, so it is not run on the custom controller of the tour"
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only and no configured tools root or Fabric tools catalogue, so the withTools(go 1.27.4) scope would be refused by name before any stage body runs; this example needs the base worker with the catalogue (or a local tools root carrying go 1.27.4) and network, so it is not run on the custom controller of the tour"
   },
-  "gaps": []
+  "gaps": [],
+  "measured": "local runs of this same file with the go 1.27.4 tree installed by identity under a tools root (PIPELINEK_TOOLS_ROOT) and engine pipeline 0.109.0: quick SUCCESS (prepare cloned c7cb6d5bfd6, quality activated go-at under the tools root with toolchain=go1.27.4, unit-tests=4 unit-failures=0); developer SUCCESS with a host C compiler (race-tests=4, coverage=11 against floor 10); negatives refuse without inventing a verdict -- a copy asking go 1.27.3 fails in core.withTools [INFRASTRUCTURE] tool 'go' version '1.27.3' is not installed locally before the quality body runs, and GO_COVERAGE_MIN=100 fails coverage=11 threshold=100. The hodei-lab worker tranche is reported separately in PKH-978 and is NOT_RUN when the first catalogue publish of go exhausts the provider slice (PKH-971 run-0047, remedy PKH-984)"
 }
