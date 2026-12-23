@@ -195,7 +195,10 @@ pipeline {
                 uv export --frozen --no-dev --no-emit-project --no-hashes --package app > "§REL_WORK_DIR/requirements.lock.txt" 2> "§REL_WORK_DIR/sbom.log" || { tail -40 "§REL_WORK_DIR/sbom.log"; exit 1; }
                 mkdir -p "§workspace/artifacts"
                 uvx --from "§REL_SBOM_TOOL" cyclonedx-py requirements "§REL_WORK_DIR/requirements.lock.txt" --of JSON -o "§workspace/artifacts/sbom.cdx.json" >> "§REL_WORK_DIR/sbom.log" 2>&1 || { tail -40 "§REL_WORK_DIR/sbom.log"; exit 1; }
-                echo sbom-components=§(grep -c '"purl"' "§workspace/artifacts/sbom.cdx.json")
+                # The evidence printed is the size and digest of the generated
+                # document; counting its components would mean parsing its JSON
+                # as text, and no verdict reads a count: presence is the guard.
+                echo sbom-bytes=§(wc -c < "§workspace/artifacts/sbom.cdx.json") sbom-sha256=§(sha256sum "§workspace/artifacts/sbom.cdx.json" | cut -d' ' -f1)
                 test -s "§workspace/artifacts/sbom.cdx.json"
             """)))
         }
