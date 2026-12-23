@@ -84,8 +84,10 @@ pipeline {
                 $loadEnv
                 ${needsTerraform("validate")}
                 cd "§IAC_WORK_DIR/module"
-                terraform fmt -check -diff > "§IAC_WORK_DIR/fmt.log" 2>&1 || { cat "§IAC_WORK_DIR/fmt.log"; echo "the module is not formatted" >&2; exit 1; }
-                terraform init -input=false -no-color > "§IAC_WORK_DIR/init.log" 2>&1 || { tail -40 "§IAC_WORK_DIR/init.log"; exit 1; }
+                # fmt and init run direct: their output is the console log seen
+                # live, and set -eu fails this stage when the diff is not clean.
+                terraform fmt -check -diff
+                terraform init -input=false -no-color
                 terraform validate -no-color
             """)))
         }
@@ -96,6 +98,9 @@ pipeline {
                 ${needsTerraform("plan")}
                 cd "§IAC_WORK_DIR/module"
                 status=0
+                # Justified redirection: plan.txt is the saved plan text the
+                # approver reads and the archive stage stores, so the plan
+                # output is captured as a data file on purpose, not hidden.
                 terraform plan -input=false -no-color -detailed-exitcode -var "environment=§IAC_ENVIRONMENT" -out=plan.tfplan > "§IAC_WORK_DIR/plan.txt" 2>&1 || status=§?
                 tail -12 "§IAC_WORK_DIR/plan.txt"
                 # 0 means no change, 2 means a change to apply; anything else is a failed plan.
