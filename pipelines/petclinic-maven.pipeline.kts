@@ -61,6 +61,7 @@ pipeline {
     val publicationEnabled: Boolean = activeProfile == "real-ci" &&
         parameterText(paramValue("PETCLINIC_PUBLISH"), env("PETCLINIC_PUBLISH")) == "true"
     val workDir: String = parameterText(paramValue("PETCLINIC_WORK_DIR"), env("PETCLINIC_WORK_DIR")) ?: ""
+    val coverageMin: Int = parameterText(paramValue("PETCLINIC_COVERAGE_MIN"), env("PETCLINIC_COVERAGE_MIN"))?.toIntOrNull() ?: -1
 
     // Why a stage does not run in this profile, or nothing when it runs.
     fun reasonToSkip(stage: String): String? = when {
@@ -294,31 +295,16 @@ pipeline {
             sh(stageOrSkip("coverage", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
-                report="${'$'}PETCLINIC_WORK_DIR/project/target/site/jacoco/jacoco.xml"
-                # Declared exception (U05): the engine has no native coverage verdict
-                # (the native publication covers JUnit only), so the floor reads the
-                # last LINE counter tag of jacoco.xml here, by attribute name; with
-                # no LINE counter it fails closed. Replace it with a native step
-                # when one exists; JUnit itself needs no counting anywhere.
-                last_line_counter=$(grep -o '<counter type="LINE"[^>]*>' "${'$'}report" | tail -n 1)
-                missed=$(printf '%s' "${'$'}last_line_counter" | sed -n 's/.* missed="\([0-9]*\)".*/\1/p')
-                covered=$(printf '%s' "${'$'}last_line_counter" | sed -n 's/.* covered="\([0-9]*\)".*/\1/p')
-                if [ -z "${'$'}missed" ] || [ -z "${'$'}covered" ]; then
-                  echo "the report of the coverage holds no line" >&2
-                  exit 1
-                fi
-                total=${'$'}(( missed + covered ))
-                if [ "${'$'}total" = "0" ]; then
-                  echo "the report of the coverage holds no line" >&2
-                  exit 1
-                fi
-                percent=${'$'}((( covered * 100 ) / total ))
-                echo coverage=${'$'}percent threshold=${'$'}PETCLINIC_COVERAGE_MIN
-                if [ "${'$'}percent" -lt "${'$'}PETCLINIC_COVERAGE_MIN" ]; then
-                  echo "the coverage is under the floor the manifest declares" >&2
-                  exit 1
-                fi
+                # verifyCoverage only reads a workspace-relative path, and the work
+                # directory may be absolute or outside the workspace, so the report
+                # package rendered is copied here byte-for-byte to judge that copy.
+                mkdir -p coverage-report
+                cp "${'$'}PETCLINIC_WORK_DIR/project/target/site/jacoco/jacoco.xml" coverage-report/jacoco.xml
+                echo coverage-report=coverage-report/jacoco.xml
             """.trimIndent()))
+            if (reasonToSkip("coverage") == null) {
+                verifyCoverage(report = "coverage-report/jacoco.xml", minPercent = coverageMin)
+            }
         }
         stage("artifacts") {
             sh(stageOrSkip("artifacts", """

@@ -183,10 +183,12 @@ log) en las dos recetas; el estado capturado solo se imprime (`unit-maven-status
 `containers`, guarda el caso sin XML. El veredicto JUnit lo rinde la publicación nativa
 (`publishJUnitReports(..., failOnFailure = true)`, PKH-973) sobre los `TEST-*.xml` del intento,
 después de publicarlos; en `unit` el HTML de JaCoCo se publica antes que ese veredicto para que
-una suite roja conserve su cobertura. La única excepción declarada es el suelo de cobertura de
-`real-ci`: no hay veredicto nativo de cobertura en el motor, así que la etapa `coverage` lee el
-último counter `LINE` de `jacoco.xml` (grep por tag, sed por atributo) y falla cerrada si no hay
-ninguno; ningún conteo JUnit queda en shell. La tabla siguiente es la forma vigente.
+una suite roja conserve su cobertura. El suelo de cobertura de `real-ci` lo rinde el paso nativo
+`verifyCoverage` (`core.coverage.verify`, PKH-993): la etapa `coverage` copia el `jacoco.xml` que
+`package` renderizó a `coverage-report/jacoco.xml` —el paso solo lee rutas relativas al workspace
+y el workdir puede ser absoluto o externo— y el paso juzga el counter `LINE` del ámbito `report`
+de esa copia contra `PETCLINIC_COVERAGE_MIN`, fallando cerrado si el informe falta, no parsea o no
+declara líneas; ningún conteo queda en shell. La tabla siguiente es la forma vigente.
 
 | Etapa | Maven | Veredicto desde |
 |---|---|---|
