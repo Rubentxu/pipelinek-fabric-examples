@@ -1,5 +1,7 @@
 // The canonical PetClinic Maven pipeline.
 
+import dev.rubentxu.pipeline.v2.dsl.verifyCoverage
+
 pipeline {
     // The parameters the pipeline declares it accepts: the name, the type and the closed set.
     parameters {
