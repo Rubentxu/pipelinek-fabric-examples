@@ -171,6 +171,7 @@ pipeline {
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -205,6 +206,7 @@ pipeline {
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -247,6 +249,7 @@ pipeline {
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -310,6 +313,7 @@ pipeline {
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
