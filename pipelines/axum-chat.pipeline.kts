@@ -96,6 +96,7 @@ pipeline {
                   ''|/*) ;;
                   *) RS_WORK_DIR="${'$'}PWD/${'$'}RS_WORK_DIR"; export RS_WORK_DIR ;;
                 esac
+                export CARGO_HOME="${'$'}RS_WORK_DIR/cargo-home"
                 export CARGO_TARGET_DIR="${'$'}RS_WORK_DIR/target"
             """.trimIndent()
             sh("""
