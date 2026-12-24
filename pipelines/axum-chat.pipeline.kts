@@ -166,6 +166,13 @@ pipeline {
             val script = stageOrSkip("build", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
+                if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
+                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
+                  export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
+                  export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  echo linker=zig-cc
+                fi
                 if ! command -v cargo >/dev/null 2>&1; then
                   echo build=NOT_RUN reason=cargo-not-installed
                   exit 0
@@ -180,7 +187,10 @@ pipeline {
             // Cargo arrives by identity on the base worker; the probe below runs inside that scope.
             if (reasonToSkip("build") == null) {
                 withTools(ToolRequirement("rust", "1.99.0")) {
-                    sh(script)
+                    // The base worker carries no C linker; zig cc is the catalogued one.
+                    withTools(ToolRequirement("zig", "0.17.1")) {
+                        sh(script)
+                    }
                 }
             } else {
                 sh(script)
@@ -190,6 +200,13 @@ pipeline {
             val script = stageOrSkip("test", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
+                if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
+                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
+                  export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
+                  export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  echo linker=zig-cc
+                fi
                 if ! command -v cargo >/dev/null 2>&1; then
                   echo test=NOT_RUN reason=cargo-not-installed
                   exit 0
@@ -213,7 +230,9 @@ pipeline {
             """.trimIndent())
             if (reasonToSkip("test") == null) {
                 withTools(ToolRequirement("rust", "1.99.0")) {
-                    sh(script)
+                    withTools(ToolRequirement("zig", "0.17.1")) {
+                        sh(script)
+                    }
                 }
             } else {
                 sh(script)
@@ -223,6 +242,13 @@ pipeline {
             val script = stageOrSkip("lint", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
+                if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
+                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
+                  export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
+                  export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  echo linker=zig-cc
+                fi
                 if ! command -v cargo >/dev/null 2>&1; then
                   echo lint=NOT_RUN reason=cargo-not-installed
                   exit 0
@@ -240,7 +266,9 @@ pipeline {
             """.trimIndent())
             if (reasonToSkip("lint") == null) {
                 withTools(ToolRequirement("rust", "1.99.0")) {
-                    sh(script)
+                    withTools(ToolRequirement("zig", "0.17.1")) {
+                        sh(script)
+                    }
                 }
             } else {
                 sh(script)
@@ -277,6 +305,13 @@ pipeline {
             val script = stageOrSkip("release", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
+                if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
+                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
+                  export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
+                  export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
+                  echo linker=zig-cc
+                fi
                 if ! command -v cargo >/dev/null 2>&1; then
                   echo release=NOT_RUN reason=cargo-not-installed
                   exit 0
@@ -295,7 +330,9 @@ pipeline {
             """.trimIndent())
             if (reasonToSkip("release") == null) {
                 withTools(ToolRequirement("rust", "1.99.0")) {
-                    sh(script)
+                    withTools(ToolRequirement("zig", "0.17.1")) {
+                        sh(script)
+                    }
                 }
             } else {
                 sh(script)
