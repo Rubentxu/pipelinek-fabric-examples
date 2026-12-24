@@ -1,0 +1,29 @@
+{
+  "schema": "pipelinek.example-job/1",
+  "key": "online-boutique-slice",
+  "title": "Online Boutique slice (Go + C#): per-component CI, immutable artifacts, gated promotion",
+  "pattern": "polyglot-slice-ci",
+  "pipeline": "pipelines/online-boutique-slice.pipeline.kts",
+  "manifest": "pipelines/online-boutique-slice.pipeline.yaml",
+  "defaultProfile": "quick",
+  "demonstrates": "Two services of different languages from one pinned upstream revision (GoogleCloudPlatform/microservices-demo c7cb6d5bfd6, Apache-2.0) built per component on the single base worker: go 1.27.4 and dotnet 11.0.100 activated by identity with withTools in their own stages, no worker image per language; package names each artifact by sha256 and real-ci promotes only behind an input approval with every destination declared empty by default.",
+  "needs": [
+    "network to github.com, the Go module proxy and NuGet",
+    "the base worker image of the deployment with a tools scope that can produce go 1.27.4 and dotnet 11.0.100 from the Fabric tools catalogue (worker/process/tooling/tools-catalogue.json in PipelinekFabric, recipes core:go@1.27.4 and core:dotnet@11.0.100, linux-x64); no per-language worker template linked to this key",
+    "cartservice tests run with REDIS_ADDR and the Spanner/AlloyDB addresses unset, so the upstream Startup falls back to its in-memory store; no database or cache is required",
+    "the catalogued dotnet SDK 11.0.100 ships the 11.0 runtime only while upstream cartservice targets net10.0: the slice sets DOTNET_ROLL_FORWARD=LatestMajor (deployment setting, upstream untouched) or the test host refuses to start",
+    "real-ci promotion: a declared registry and namespace, a container engine reachable from the worker and a person approving the input; with any destination empty the run refuses by name in prepare, and without an engine promote reports NOT_RUN per component"
+  ],
+  "duration": {
+    "quick": "not measured here",
+    "real-ci": "not measured here"
+  },
+  "expect": "success",
+  "tour": {
+    "status": "NOT_RUN",
+    "reason": "the Podman worker of try-it.sh carries a JRE and the PipelineK runtime only and no configured tools root or Fabric tools catalogue, so the withTools(go 1.27.4) and withTools(dotnet 11.0.100) scopes would be refused by name before any stage body runs; this example needs the base worker with the catalogue (or a local tools root carrying both toolchains) and network, so it is not run on the custom controller of the tour"
+  },
+  "gaps": [
+    "the promote stage builds no image: with promotion enabled, declared destinations and an engine present it refuses by name instead of inventing a push; image publication per component belongs to the canonical pipelines (productcatalog-go, eshop-dotnet) whose registries and credentials this slice does not duplicate"
+  ]
+}

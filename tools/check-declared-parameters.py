@@ -55,7 +55,7 @@ import textwrap
 from pathlib import Path
 
 # Los pipelines que declaran sus parametros, y el prefijo de sus nombres.
-CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript", "axum-chat")
+CANONICAL = ("petclinic-maven", "fastapi", "productcatalog-go", "typescript", "axum-chat", "online-boutique-slice")
 
 # Los valores privados de la app de fastapi: nunca un parametro del job ni una
 # linea de env.sh. developer/real-ci los enlazan desde el store solo en las

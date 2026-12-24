@@ -1,5 +1,7 @@
 // The canonical Rust reference pipeline.
 
+import dev.rubentxu.pipeline.v2.domain.tool.ToolRequirement
+
 pipeline {
     // The parameters the pipeline declares it accepts: the name, the type and the closed set.
     parameters {
@@ -156,7 +158,7 @@ pipeline {
             """.trimIndent())
         }
         stage("build") {
-            sh(stageOrSkip("build", """
+            val script = stageOrSkip("build", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -169,10 +171,18 @@ pipeline {
                   exit 1
                 fi
                 echo build=ok
-            """.trimIndent()))
+            """.trimIndent())
+            // Cargo arrives by identity on the base worker; the probe below runs inside that scope.
+            if (reasonToSkip("build") == null) {
+                withTools(ToolRequirement("rust", "1.99.0")) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("test") {
-            sh(stageOrSkip("test", """
+            val script = stageOrSkip("test", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -195,10 +205,17 @@ pipeline {
                   echo "the suite of tests ran no test at all" >&2
                   exit 1
                 fi
-            """.trimIndent()))
+            """.trimIndent())
+            if (reasonToSkip("test") == null) {
+                withTools(ToolRequirement("rust", "1.99.0")) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("lint") {
-            sh(stageOrSkip("lint", """
+            val script = stageOrSkip("lint", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -215,10 +232,17 @@ pipeline {
                   exit 1
                 fi
                 echo lint=ok
-            """.trimIndent()))
+            """.trimIndent())
+            if (reasonToSkip("lint") == null) {
+                withTools(ToolRequirement("rust", "1.99.0")) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("format") {
-            sh(stageOrSkip("format", """
+            val script = stageOrSkip("format", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -235,10 +259,17 @@ pipeline {
                   exit 1
                 fi
                 echo format=ok
-            """.trimIndent()))
+            """.trimIndent())
+            if (reasonToSkip("format") == null) {
+                withTools(ToolRequirement("rust", "1.99.0")) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("release") {
-            sh(stageOrSkip("release", """
+            val script = stageOrSkip("release", """
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -256,7 +287,14 @@ pipeline {
                   exit 1
                 fi
                 echo release-binary=${'$'}(sha256sum "${'$'}binary" | cut -d' ' -f1)
-            """.trimIndent()))
+            """.trimIndent())
+            if (reasonToSkip("release") == null) {
+                withTools(ToolRequirement("rust", "1.99.0")) {
+                    sh(script)
+                }
+            } else {
+                sh(script)
+            }
         }
         stage("containers") {
             sh(stageOrSkip("containers", """

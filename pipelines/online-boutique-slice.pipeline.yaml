@@ -1,0 +1,44 @@
+# The manifest of online-boutique-slice.pipeline.kts: what the script runs with.
+metadata:
+  version: "1"
+  labels:
+    example: online-boutique-slice
+    language: polyglot
+  annotations:
+    upstream: GoogleCloudPlatform/microservices-demo
+    upstream-commit: c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712
+    slice: src/productcatalogservice (Go) + src/cartservice (C#)
+    license: Apache-2.0
+    toolchain: "go 1.27.4 and dotnet 11.0.100 by identity via withTools on the single base worker (Fabric tools catalogue, linux-x64); cartservice targets net10.0 upstream and runs on the catalogued 11.0 runtime by DOTNET_ROLL_FORWARD=LatestMajor, a deployment setting that leaves the upstream untouched"
+spec:
+  requirements:
+    cpu: 2.0
+    memoryMb: 4096
+  env:
+    BOUTIQUE_SOURCE_URL: https://github.com/GoogleCloudPlatform/microservices-demo.git
+    BOUTIQUE_SOURCE_COMMIT: c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712
+  overridable:
+    BOUTIQUE_PROFILE:
+      default: quick
+      description: "quick runs per-component quality and unit stages; developer adds package; real-ci runs every stage"
+    BOUTIQUE_WORK_DIR:
+      default: online-boutique-slice-work
+      description: "the directory the build happens in; use an absolute path on a worker whose scratch is memory"
+    BOUTIQUE_PUBLISH:
+      default: "false"
+      description: "true enables the promotion approval and the promote stage; only real-ci honours it"
+    BOUTIQUE_PUSH_REGISTRY:
+      default: ""
+      description: "the registry the promoted images would be pushed to; required when promotion is enabled"
+    BOUTIQUE_PULL_REGISTRY:
+      default: ""
+      description: "the registry address the cluster pulls the promoted images from; required when promotion is enabled"
+    BOUTIQUE_IMAGE_TAG:
+      default: ""
+      description: "the tag the promoted images would be pushed under; the promotion names digests, not tags. Required when promotion is enabled"
+    BOUTIQUE_STAGING_NAMESPACE:
+      default: ""
+      description: "the staging namespace the promotion would target; required when promotion is enabled"
+    BOUTIQUE_APPROVAL_SECONDS:
+      default: "3600"
+      description: "how long the promotion approval input waits for a person, in seconds"
