@@ -1,21 +1,21 @@
 {
   "schema": "pipelinek.canonical-catalog/1",
-  "examplesCommit": "6e2ec396ac11326aa63db5a740cd81e6e4518790",
+  "examplesCommit": "f0cce510ac2d289e10614a164376b768d8ba2665",
   "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
   "canonicalCases": [
     {
       "key": "axum-chat",
       "pipeline": {
         "path": "pipelines/axum-chat.pipeline.kts",
-        "sha256": "00cb7dee81f3c98fe5ab4f92f65efe51f3ee10aebb41403ca328eadd6b4af2eb"
+        "sha256": "b805a74463e083f1e245f8ab34af30fc06f681f1613edc264618f287699e7220"
       },
       "manifest": {
         "path": "pipelines/axum-chat.pipeline.yaml",
-        "sha256": "9e48f0e4b3a918352194e464fd7edec7aca033c71333886ca439a70be93b4ae8"
+        "sha256": "4ea29f99f2876f9768c3f485a51c1bd62d1f6161471306eedaad428eb9be9d83"
       },
       "job": {
         "path": "jobs/axum-chat.job.json",
-        "sha256": "10cba48184a68a4bf787fabdf264d82b502e50729a07605092d4ed383490882e"
+        "sha256": "72e218988661143bbd49259ba2f5c9a6e7ebc1faea2c5dfae498f9b6e514366e"
       }
     },
     {
@@ -118,6 +118,21 @@
       "job": {
         "path": "jobs/nightly-scan.job.json",
         "sha256": "b6484166829b2879d5de95d54dbbe97b5ce10088d0021ef025ec35134b32c0d9"
+      }
+    },
+    {
+      "key": "online-boutique-slice",
+      "pipeline": {
+        "path": "pipelines/online-boutique-slice.pipeline.kts",
+        "sha256": "68ac11816875cfd8abd784c4a76e8faf637397d6851df6bd1160c8074bcf3c6f"
+      },
+      "manifest": {
+        "path": "pipelines/online-boutique-slice.pipeline.yaml",
+        "sha256": "b68f0328c026d32d5064dacaf6bca7e0d29c122ef3b90bab1d388a31f252e8ea"
+      },
+      "job": {
+        "path": "jobs/online-boutique-slice.job.json",
+        "sha256": "649197fa6bd98d241b75ab19ce67fcca87e6159e1f17f5e08750d297e3f686b5"
       }
     },
     {
