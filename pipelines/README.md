@@ -124,6 +124,8 @@ El mismo cuerpo corre en local y en Fabric sobre la imagen base del worker, sin 
 
 **Veredicto y artefactos.** En Go el veredicto es el código de salida de `go test` y los conteos del log son evidencia. En .NET el veredicto es la salida de `dotnet test`, que escribe su `.trx` nativo (sin convertirlo a JUnit: nada aquí lo consume); si la suite no escribiera informe, la etapa lo diría `NOT_RUN` en vez de inventarlo. `package` (perfil `developer`) nombra cada artefacto por su sha256 —el binario Go con su inventario de módulos (`go version -m`) y el `publish` de cartservice tarificado con su inventario de paquetes— y `artifacts` los archiva con su línea `artifact-<nombre>-sha256=`. La promoción es controlada y jamás fabrica un verde: todos los destinos (registro, tag, namespace) nacen vacíos, `prepare` se niega por nombre si se pide promocionar sin declararlos, la aprobación es un `input` de una persona y `promote`, sin motor de contenedores en el worker base, dice `promote-<componente>=NOT_RUN reason=no-container-engine` por componente. Esta slice no despliega a producción real ni simula haberlo hecho; la publicación de imágenes vive en las canónicas de cada lenguaje.
 
+**Vivo en hodei-lab (rev44, PKH-983).** El job temporal `pkh983-slice` (perfil `developer`, commit `4726417`) ordenó run-0110 (FAILURE en `prepare`, 21 s), run-0111 (FAILURE, 19,5 s) y run-0112 **SUCCESS en 1105 s**: `source-commit=c7cb6d5b…`, `go-quality=ok toolchain=go1.27.4`, `go-unit-tests=4 go-unit-failures=0`, `sdk=11.0.100`, `dotnet-quality=ok`, `dotnet-unit-status=0` —el `.trx` no se escribió en esa tirada y la etapa lo dijo `NOT_RUN reason=the-suite-writes-no-report-file`, sin inventarlo— y artefactos por digest `go-package … sha256=3f461316…`, `dotnet-package … sha256=8ab73930…`.
+
 **Ejercicio formativo (el mismo pin, no otra copia).** El consumidor fija revisión y hash sin editar el cuerpo (`docs/canonical-catalog.md`): descarga la revisión fijada en `tools/canonical-catalog.pin.json`, comprueba `git show <examplesCommit>:pipelines/online-boutique-slice.pipeline.kts | sha256sum` contra el pin y corre ese fichero. 1) Corre `quick`: `go-unit-tests=4` con cero fallos y la suite de cartservice en verde sobre su almacén en memoria son el recibo. 2) Corre `real-ci` con `BOUTIQUE_PUBLISH=true` y los destinos vacíos: `prepare` se niega nombrando lo que falta —un fallo de declaración, no de la aplicación—; repítelo con `BOUTIQUE_PUBLISH=false` y `approve-promotion`/`promote` deben decir `NOT_RUN reason=publication-not-enabled`. 3) En una **copia** del pipeline, cambia la versión de `go` pedida a una que el catálogo no tenga: la etapa `go-quality` se niega por nombre antes de ejecutar `go` —aprovisionamiento, no fallo de aplicación— y ninguna etapa cae en silencio a otra imagen.
 
 ## Reports of the PetClinic unit suite, also when it fails
@@ -463,7 +465,7 @@ this repository therefore run with an engine built from `main`:
 PIPELINEK_BIN=<engine>/bin/pipelinek tools/validate-pipelines.sh
 ```
 
-## Rust (`axum-chat`, PKH-977): Cargo sobre el worker universal, carril vivo NOT_RUN
+## Rust (`axum-chat`, PKH-977/PKH-983): Cargo sobre el worker universal por identidad
 
 Referencia canónica Rust: el workspace de ejemplos de **tokio-rs/axum**, fijado en
 `bfa66864176ffc03e508d8a8afd33c2e626ac38d` (`RS_SOURCE_COMMIT` en el manifiesto, misma
@@ -487,27 +489,29 @@ doc-tests). Los perfiles son los tres del laboratorio: `quick` (build+test),
 `developer` (+clippy+fmt) y `real-ci` (release, containers, package, publish, manifests,
 deliver; publicación solo con `RS_PUBLISH=true`).
 
-**Carril vivo: `NOT_RUN` con causa exacta (PKH-970/PKH-982).** La toolchain Rust
-**no está en el catálogo de tooling de Fabric hoy**: `worker/process/tooling/tools-catalogue.json`
-en `PipelinekFabric@origin/main` trae recetas para go 1.27.4, node 22.23.5,
-java temurin-17.0.21.1+2, python 3.14.11, uv 0.9.30, crane 0.22.1 y kubectl 1.34.0 —ninguna
-para rust/cargo—. Por el contrato del worker universal (PKH-970) no se crea una imagen
-especializada `worker-rust` ni un provisioner paralelo: hasta que **PKH-982** catalogue
-Rust por identidad, la referencia queda validada estáticamente (compilación del DSL,
-`tools/catalog.py check`, `tools/check-declared-parameters.py`, pin canónico
-`tools/canonical-catalog.pin.json` y pin upstream `tools/check-pins.py axum-chat`) y en
-un worker base sin cargo las etapas de Cargo dicen honestamente
-`NOT_RUN reason=cargo-not-installed`. El desbloqueo no pide tocar el cuerpo: catalogar
-la receta, publicar el árbol y correr este mismo pipeline sobre la imagen base única
-(el mismo digest de worker que Maven en plataforma compatible) fijando el pin de la
-toolchain en el run.
+**Carril vivo (PKH-982/PKH-983).** PKH-982 catalogó `rust` 1.99.0 por identidad
+(`core:rust@1.99.0`, `PipelinekFabric@5798fdb16e`) y este pipeline lo activa con `withTools` en
+`build`, `test`, `lint`, `format` y `release`, sin imagen worker-rust (contrato PKH-970). El
+worker base no trae enlazador C (`cc`), así que allí donde compila y enlaza el pipeline anida
+`withTools(zig 0.17.1)` y, solo si falta `cc`, escribe en el workdir un wrapper `zig cc` (traduce
+el `--target=x86_64-unknown-linux-gnu` que pasa el crate `cc` al `-target x86_64-linux-gnu` de zig,
+con las cachés de cargo y de zig redirigidas al workdir y wrappers `ar`/`ranlib` vía `zig ar`).
+En vivo sobre hodei-lab (rev44), run-0113 falló en `prepare` por la ruta relativa del workdir
+(corregido absolutizando `RS_WORK_DIR`), run-0114 a run-0118 fueron cayendo en `build` por el
+enlazador, las cachés de solo lectura, el target y la falta de `ar`, y **run-0119 concluyó SUCCESS
+en 427 s** (commit `e562b16`, perfil `developer`): `build=ok`, `test-passed=8 test-failed=0
+test-ignored=0`, `lint=ok`, `format=ok`; `release`, `containers`, `package`, `artifacts`, `publish`,
+`manifests` y `deliver` declararon `NOT_RUN reason=profile-developer-does-not-run-it`. Sin toolchain
+activable, las etapas de Cargo siguen diciendo `NOT_RUN reason=cargo-not-installed`, nunca un verde.
 
 **Guía breve de adopción y ejercicio formativo** (el mismo pipeline, sin copiarlo):
 
 1. Fija tu revisión y hash en tu pin (`examplesCommit` + sha256 de
    `tools/canonical-catalog.pin.json`) y no edites el cuerpo; lo que cambia en tu
    despliegue son los valores del manifiesto/`--param`, nunca el script.
-2. Corre en local con el motor de `main` y una toolchain Rust ≥1.85 en el `PATH`
+2. Corre en local con el motor de `main`, la toolchain Rust ≥1.85 en el `PATH` y el mismo
+   tools root por identidad que en Fabric (`rust` 1.99.0 y `zig` 0.17.1; si falta `cc`,
+   el pipeline enlaza con `zig cc` también ahí)
    (red a github.com y crates.io para el primer `prepare`):
 
    ```bash
@@ -527,7 +531,8 @@ toolchain en el run.
 3. Ejercicio: repite con `RS_PROFILE=developer` y observa `lint=ok`/`format=ok`; después
    retira `cargo` del `PATH` y comprueba que `build`/`test` dicen
    `NOT_RUN reason=cargo-not-installed` sin fingir un verde —esa es la frontera que
-   PKH-982 debe cerrar catalogando la toolchain, no un defecto del pipeline—.
+   si el tools root no puede servir el pin, el aprovisionamiento se niega
+   por nombre antes de ejecutar cargo—.
 
 ## Toolchain por identidad y entorno reutilizable por referencia (`toolchain-environment`)
 
