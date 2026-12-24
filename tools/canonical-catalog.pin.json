@@ -1,6 +1,6 @@
 {
   "schema": "pipelinek.canonical-catalog/1",
-  "examplesCommit": "83aff4596c152993f979c738f5feb1a32bb2f738",
+  "examplesCommit": "03928f9c134e5bcbd48d8bd11e9afa30280af4c8",
   "note": "PKH-958: one canonical source per real case. Canonical cases live in this repository; derived copies are declared with repo, pinned commit and sha256 and are never edited by hand here. PetClinic .kts derived copies stay pinned in tools/petclinic-source.pin.json (not duplicated here).",
   "canonicalCases": [
     {
@@ -151,7 +151,7 @@
       "key": "petclinic-maven",
       "pipeline": {
         "path": "pipelines/petclinic-maven.pipeline.kts",
-        "sha256": "15bef4de8438b473514aac55a3f87fc03030824c619db273dca75a60e0dc7c55"
+        "sha256": "fe23d0faa6ebb0a8025363fc8e6d5f63ffa1a1addecfbe02236c6ff826b721f2"
       },
       "manifest": {
         "path": "pipelines/petclinic-maven.pipeline.yaml",
