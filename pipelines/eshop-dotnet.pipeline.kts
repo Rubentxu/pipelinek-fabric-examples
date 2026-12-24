@@ -66,9 +66,10 @@ pipeline {
             val envFile = exportLines() + "\n" + """
                 DOTNET_WORK_DIR="$(cd "$(dirname ${shellQuoted("$workDir/env.sh")})" && pwd)"
                 export DOTNET_WORK_DIR
+                HOME="${'$'}DOTNET_WORK_DIR/home"
                 NUGET_PACKAGES="${'$'}DOTNET_WORK_DIR/nuget"
                 DOTNET_CLI_HOME="${'$'}DOTNET_WORK_DIR/clihome"
-                export NUGET_PACKAGES DOTNET_CLI_HOME
+                export HOME NUGET_PACKAGES DOTNET_CLI_HOME
                 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
             """.trimIndent()
             sh("""
@@ -102,7 +103,7 @@ pipeline {
                     exit 2
                   fi
                 fi
-                mkdir -p "${'$'}DOTNET_WORK_DIR/clihome" "${'$'}DOTNET_WORK_DIR/nuget"
+                mkdir -p "${'$'}DOTNET_WORK_DIR/home" "${'$'}DOTNET_WORK_DIR/clihome" "${'$'}DOTNET_WORK_DIR/nuget"
                 cd "${'$'}DOTNET_WORK_DIR"
                 rm -rf project
                 git clone --quiet "${'$'}DOTNET_SOURCE_URL" project
