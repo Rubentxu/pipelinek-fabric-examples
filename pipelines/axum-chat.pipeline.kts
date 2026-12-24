@@ -167,7 +167,7 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
-                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  printf '%s\n' '#!/bin/sh' 'for a in "${'$'}@"; do shift; case "${'$'}a" in --target=x86_64-unknown-linux-gnu) set -- "${'$'}@" -target x86_64-linux-gnu;; *) set -- "${'$'}@" "${'$'}a";; esac; done' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
@@ -202,7 +202,7 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
-                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  printf '%s\n' '#!/bin/sh' 'for a in "${'$'}@"; do shift; case "${'$'}a" in --target=x86_64-unknown-linux-gnu) set -- "${'$'}@" -target x86_64-linux-gnu;; *) set -- "${'$'}@" "${'$'}a";; esac; done' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
@@ -245,7 +245,7 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
-                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  printf '%s\n' '#!/bin/sh' 'for a in "${'$'}@"; do shift; case "${'$'}a" in --target=x86_64-unknown-linux-gnu) set -- "${'$'}@" -target x86_64-linux-gnu;; *) set -- "${'$'}@" "${'$'}a";; esac; done' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
@@ -309,7 +309,7 @@ pipeline {
                 set -eu
                 . ${shellQuoted("$workDir/env.sh")}
                 if ! command -v cc > /dev/null 2>&1 && command -v zig > /dev/null 2>&1; then
-                  printf '%s\n' '#!/bin/sh' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
+                  printf '%s\n' '#!/bin/sh' 'for a in "${'$'}@"; do shift; case "${'$'}a" in --target=x86_64-unknown-linux-gnu) set -- "${'$'}@" -target x86_64-linux-gnu;; *) set -- "${'$'}@" "${'$'}a";; esac; done' 'exec zig cc "${'$'}@"' > "${'$'}RS_WORK_DIR/cc-wrapper"
                   chmod +x "${'$'}RS_WORK_DIR/cc-wrapper"
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
