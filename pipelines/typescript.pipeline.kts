@@ -534,4 +534,11 @@ pipeline {
             }
         }
     }
+
+    post {
+        always {
+            // The object-lane publication of the real JUnit reports.
+            publishJUnitReports("junit-reports/*/junit.xml", required = false)
+        }
+    }
 }

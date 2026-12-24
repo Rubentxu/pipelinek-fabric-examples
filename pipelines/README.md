@@ -49,7 +49,7 @@ next section.
 
 ## El carril de objetos: publicar sin `archiveArtifacts` (PKH-378)
 
-**Migrated:** `petclinic-maven` and `fastapi`. **Pending (declared debt):** `typescript`,
+**Migrated:** `petclinic-maven`, `fastapi` and `typescript`. **Pending (declared debt):**
 `axum-chat`, `eshop-dotnet`, `productcatalog-go` — their `artifacts` stage still calls
 `archiveArtifacts`.
 
