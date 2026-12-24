@@ -172,6 +172,11 @@ pipeline {
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
                   export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
+                  mkdir -p "${'$'}RS_WORK_DIR/tool-bin"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ar "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ar"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ranlib "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  chmod +x "${'$'}RS_WORK_DIR/tool-bin/ar" "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  export PATH="${'$'}RS_WORK_DIR/tool-bin:${'$'}PATH"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -207,6 +212,11 @@ pipeline {
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
                   export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
+                  mkdir -p "${'$'}RS_WORK_DIR/tool-bin"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ar "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ar"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ranlib "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  chmod +x "${'$'}RS_WORK_DIR/tool-bin/ar" "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  export PATH="${'$'}RS_WORK_DIR/tool-bin:${'$'}PATH"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -250,6 +260,11 @@ pipeline {
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
                   export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
+                  mkdir -p "${'$'}RS_WORK_DIR/tool-bin"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ar "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ar"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ranlib "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  chmod +x "${'$'}RS_WORK_DIR/tool-bin/ar" "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  export PATH="${'$'}RS_WORK_DIR/tool-bin:${'$'}PATH"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
@@ -314,6 +329,11 @@ pipeline {
                   export CC="${'$'}RS_WORK_DIR/cc-wrapper" CXX="${'$'}RS_WORK_DIR/cc-wrapper"
                   export RUSTFLAGS="-C linker=${'$'}RS_WORK_DIR/cc-wrapper"
                   export ZIG_GLOBAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-cache" ZIG_LOCAL_CACHE_DIR="${'$'}RS_WORK_DIR/zig-local-cache"
+                  mkdir -p "${'$'}RS_WORK_DIR/tool-bin"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ar "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ar"
+                  printf '%s\n' '#!/bin/sh' 'exec zig ranlib "${'$'}@"' > "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  chmod +x "${'$'}RS_WORK_DIR/tool-bin/ar" "${'$'}RS_WORK_DIR/tool-bin/ranlib"
+                  export PATH="${'$'}RS_WORK_DIR/tool-bin:${'$'}PATH"
                   echo linker=zig-cc
                 fi
                 if ! command -v cargo >/dev/null 2>&1; then
