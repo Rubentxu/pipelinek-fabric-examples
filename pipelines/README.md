@@ -265,7 +265,12 @@ presente. La consola muestra por separado `containers-maven-status`,
   el commit nuevo en la rama o referencia que el job sigue, y reimportar el job desde el catálogo
   si cambió su definición. Las copias derivadas divergentes de otros repos (`pipelinek-fabric-e2e`,
   `pipeline-kotlin`) no se actualizan solas —`sync` nunca reescribe un cuerpo divergente—: hay que
-  portar el cambio allí y re-fijarlo en el pin (coordinado con PKH-848).
+  portar el cambio allí (conservando el aviso de versión mínima del DSL/motor si la copia lo lleva)
+  y re-fijarlo con `python3 tools/petclinic-source.py sync --force-hash <sha256>`. Para un cambio
+  canónico: confirma primero el commit canónico y después ejecuta `sync`, que valida todas las
+  salidas y la procedencia en memoria antes de escribir nada, no reescribe ficheros sin cambios
+  (los commits de solo metadatos son un no-op) y conserva el `sourceCommit` de cada copia
+  `divergente` mientras siga sin portar.
 
 ### Comprobar la revisión efectiva del script
 
