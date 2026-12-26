@@ -338,6 +338,11 @@ def check_provenance(root: Path, pin: dict, canonical_rel: str) -> tuple[list[st
     seen_derived: set[str] = set()
     for entry in pin["derived"]:
         if entry["kind"] == "generated" and entry.get("sourceCommit") and entry["sourceCommit"] != pin_commit:
+            messages.append(
+                f"FAIL {entry['repo']}/{entry['path']}: generated copy declares sourceCommit "
+                f"{str(entry['sourceCommit'])[:12]} but examplesCommit is {pin_commit[:12]}"
+            )
+            failures += 1
             continue
         source_commit = derived_source_commit(entry, pin)
         if source_commit == pin_commit or source_commit in seen_derived:
@@ -568,12 +573,21 @@ def run_sync(root: Path, force_hash: str) -> int:
         elif not staged_writes:
             messages.append(f"UNCHANGED {PIN_NAME}: pin and derived copies already match")
     except OSError as exc:
+        restored = 0
+        rollback_errors: list[str] = []
         for path, original_bytes in reversed(written):
             try:
                 atomic_write_bytes(path, original_bytes)
-            except OSError:
-                pass
-        print(f"FAIL write error: {exc}; rolled back {len(written)} file(s)")
+                restored += 1
+            except OSError as rb_exc:
+                rollback_errors.append(f"{path}: {rb_exc}")
+        if rollback_errors:
+            print(
+                f"FAIL write error: {exc}; rolled back {restored} of {len(written)} file(s); "
+                f"rollback failed for: {'; '.join(rollback_errors)}"
+            )
+        else:
+            print(f"FAIL write error: {exc}; rolled back {restored} file(s)")
         return 1
 
     for line in messages:
@@ -735,13 +749,21 @@ def self_test() -> int:
         orig_maven = (root / "pipelines/petclinic-maven.pipeline.kts").read_bytes()
         (root / "pipelines/petclinic-maven.pipeline.kts").write_bytes(orig_maven + b"// mutated\n")
         code, out = capture(run_check, root)
-        expect("maven canonical body mutation fails", code == 1 and "petclinic-maven.pipeline.kts" in out, out)
+        expect(
+            "maven canonical body mutation fails",
+            code == 1 and "FAIL pipelines/petclinic-maven.pipeline.kts:" in out and "does not match the pin" in out,
+            out,
+        )
         (root / "pipelines/petclinic-maven.pipeline.kts").write_bytes(orig_maven)
 
         orig_hosted = (root / "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts").read_bytes()
         (root / "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts").write_bytes(orig_hosted + b"// mutated\n")
         code, out = capture(run_check, root)
-        expect("hosted canonical body mutation fails", code == 1 and "petclinic-hosted.pipeline.kts" in out, out)
+        expect(
+            "hosted canonical body mutation fails",
+            code == 1 and "FAIL pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts:" in out and "does not match the pin" in out,
+            out,
+        )
         (root / "pipelines/petclinic-hosted/petclinic-hosted.pipeline.kts").write_bytes(orig_hosted)
 
         for label, target in (("e2e", e2e_path), ("pk", pk_path), ("gen", gen_path)):
@@ -781,6 +803,17 @@ def self_test() -> int:
         pin_path.write_bytes(pin_json_bytes(bad_pin))
         code, out = capture(run_check, root)
         expect("generated mismatched sourceCommit fails", code == 1 and "generated copy declares sourceCommit" in out, out)
+        saved_gen_env = os.environ.pop("PETCLINIC_SIBLING_GEN", None)
+        try:
+            code, out = capture(run_check, root)
+            expect(
+                "generated mismatched sourceCommit fails when sibling absent",
+                code == 1 and "FAIL gen-sibling/pipelines/petclinic.pipeline.kts: generated copy declares sourceCommit" in out,
+                out,
+            )
+        finally:
+            if saved_gen_env is not None:
+                os.environ["PETCLINIC_SIBLING_GEN"] = saved_gen_env
         pin_path.write_bytes(orig_pin)
 
         # 4. Metadata-only commit: sync is a strict no-op (no rewrites, same mtimes and commit).
@@ -888,6 +921,41 @@ def self_test() -> int:
         expect("unknown kind refused", code == 1 and "REFUSED" in out, out)
         for p, (b, mt) in before.items():
             expect(f"unknown-kind refusal leaves {p.name} untouched", p.read_bytes() == b and p.stat().st_mtime_ns == mt, out)
+        pin_path.write_bytes(pin_saved)
+
+        # 11. Rollback reports any OSError instead of swallowing it silently.
+        e2e_saved = e2e_path.read_bytes()
+        pk_saved = pk_path.read_bytes()
+        e2e_path.write_bytes(header_line("divergente", "pipelines/petclinic-maven.pipeline.kts", "abcdef1") + split_header(e2e_saved)[1])
+        pk_path.write_bytes(header_line("divergente", "pipelines/petclinic-maven.pipeline.kts", "abcdef1") + split_header(pk_saved)[1])
+        real_atomic_write = globals()["atomic_write_bytes"]
+        calls = 0
+
+        def failing_atomic_write(path: Path, data: bytes) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                real_atomic_write(path, data)
+                return
+            if calls == 2:
+                raise OSError("disk full")
+            raise OSError("read-only rollback")
+
+        globals()["atomic_write_bytes"] = failing_atomic_write
+        try:
+            code, out = capture(run_sync, root, "")
+        finally:
+            globals()["atomic_write_bytes"] = real_atomic_write
+            e2e_path.write_bytes(e2e_saved)
+            pk_path.write_bytes(pk_saved)
+        expect(
+            "rollback error is reported",
+            code == 1
+            and "rolled back 0 of 1 file(s)" in out
+            and "rollback failed for:" in out
+            and "read-only rollback" in out,
+            out,
+        )
     finally:
         restore_env(saved)
         shutil.rmtree(tmp, ignore_errors=True)
