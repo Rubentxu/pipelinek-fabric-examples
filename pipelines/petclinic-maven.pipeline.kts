@@ -86,6 +86,91 @@ pipeline {
         "export $name=${shellQuoted(env(name) ?: "")}"
     }
 
+    // Decides a required suite after the native JUnit publication has captured and judged its XML.
+    fun requiredVerdictScript(suite: String): String = """
+        set -eu
+        . ${shellQuoted("$workDir/env.sh")}
+        verdict_file="${'$'}PETCLINIC_WORK_DIR/verdicts/$suite.status"
+        if [ ! -f "${'$'}verdict_file" ]; then
+          echo "$suite-verdict=FAILED reason=missing-maven-status" >&2
+          exit 1
+        fi
+        suite_status=""
+        xml_present=""
+        extra=""
+        read -r suite_status xml_present extra < "${'$'}verdict_file" || true
+        case "${'$'}suite_status" in
+          ''|*[!0-9]*)
+            echo "$suite-verdict=FAILED reason=invalid-verdict-state $suite-maven-status=${'$'}suite_status $suite-xml=${'$'}xml_present" >&2
+            exit 1
+            ;;
+        esac
+        if [ -n "${'$'}extra" ] || { [ "${'$'}xml_present" != "yes" ] && [ "${'$'}xml_present" != "no" ]; }; then
+          echo "$suite-verdict=FAILED reason=invalid-verdict-state $suite-maven-status=${'$'}suite_status $suite-xml=${'$'}xml_present" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "yes" ] && [ "${'$'}suite_status" != "0" ]; then
+          echo "$suite-verdict=FAILED reason=maven-exit-contradicts-xml $suite-maven-status=${'$'}suite_status $suite-xml=${'$'}xml_present" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "no" ] && [ "${'$'}suite_status" != "0" ]; then
+          echo "Maven failed. See the preceding output." >&2
+          echo "$suite-verdict=FAILED reason=maven-failed-without-xml $suite-maven-status=${'$'}suite_status $suite-xml=${'$'}xml_present" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "no" ]; then
+          echo "$suite-verdict=FAILED reason=no-xml-report $suite-maven-status=${'$'}suite_status $suite-xml=${'$'}xml_present" >&2
+          exit 1
+        fi
+        echo "$suite-verdict=JUDGED_BY_XML reason=none $suite-maven-status=0 $suite-xml=yes"
+    """.trimIndent()
+
+    // Decides containers after the optional native publication so present XML is judged before any NOT_RUN.
+    fun containersVerdictScript(): String = """
+        set -eu
+        . ${shellQuoted("$workDir/env.sh")}
+        verdict_file="${'$'}PETCLINIC_WORK_DIR/verdicts/containers.status"
+        if [ ! -f "${'$'}verdict_file" ]; then
+          echo "containers-verdict=FAILED reason=missing-verdict-state" >&2
+          exit 1
+        fi
+        status=""
+        xml_present=""
+        containers_engine=""
+        extra=""
+        read -r status xml_present containers_engine extra < "${'$'}verdict_file" || true
+        case "${'$'}status" in
+          ''|*[!0-9]*)
+            echo "containers-verdict=FAILED reason=invalid-verdict-state containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine" >&2
+            exit 1
+            ;;
+        esac
+        if [ -n "${'$'}extra" ] || { [ "${'$'}xml_present" != "yes" ] && [ "${'$'}xml_present" != "no" ]; } || { [ "${'$'}containers_engine" != "present" ] && [ "${'$'}containers_engine" != "absent" ]; }; then
+          echo "containers-verdict=FAILED reason=invalid-verdict-state containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "yes" ] && [ "${'$'}status" != "0" ]; then
+          echo "containers-verdict=FAILED reason=maven-exit-contradicts-xml containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "no" ] && [ "${'$'}status" != "0" ]; then
+          echo "Maven failed. See the preceding output." >&2
+          echo "containers-verdict=FAILED reason=maven-failed-without-xml containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "no" ] && [ "${'$'}containers_engine" = "present" ]; then
+          echo "the containers suite wrote no surefire XML" >&2
+          echo "containers-verdict=FAILED reason=no-xml-report containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine" >&2
+          exit 1
+        fi
+        if [ "${'$'}xml_present" = "no" ] && [ "${'$'}containers_engine" = "absent" ] && [ "${'$'}status" = "0" ]; then
+          echo "containers=NOT_RUN reason=no-container-engine"
+          echo "containers-verdict=NOT_RUN reason=no-container-engine containers-maven-status=0 containers-xml=no containers-engine=absent"
+        else
+          echo "containers-verdict=JUDGED_BY_XML reason=none containers-maven-status=0 containers-xml=yes containers-engine=${'$'}containers_engine"
+        fi
+    """.trimIndent()
+
     stages {
         stage("prepare") {
             // The export lines are interpolated after the template is trimmed: trimIndent would
@@ -172,13 +257,18 @@ pipeline {
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
-                # (1) The suite runs direct, its status captured: surefire
-                # leaves its TEST-*.xml reports even when tests fail, and the native
-                # publication after this step renders the verdict over them
-                # (failOnFailure), so this script never counts or aggregates XML.
+                # (1) Run the suite directly and record its status and XML presence for the
+                # combined verdict step after the native JUnit publication renders its verdict.
+                mkdir -p "${'$'}PETCLINIC_WORK_DIR/verdicts"
+                rm -f "${'$'}PETCLINIC_WORK_DIR/verdicts/unit.status"
                 suite_status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="!*IntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
-                echo unit-maven-status=${'$'}suite_status
+                xml_present=no
+                for report in target/surefire-reports/TEST-*.xml; do
+                  if [ -f "${'$'}report" ]; then xml_present=yes; fi
+                done
+                printf '%s %s\n' "${'$'}suite_status" "${'$'}xml_present" > "${'$'}PETCLINIC_WORK_DIR/verdicts/unit.status"
+                echo unit-maven-status=${'$'}suite_status unit-xml=${'$'}xml_present
                 # (2) The JaCoCo HTML is rendered from the execution data the test JVM left, so a
                 # red suite still has its coverage report. The native publication stays the judge:
                 # a report that cannot be rendered is said, not hidden, and never turns red green.
@@ -193,12 +283,10 @@ pipeline {
                 fi
             """.trimIndent()))
             if (reasonToSkip("unit") == null) {
-                // The HTML goes first, so a red suite keeps its coverage report; the
-                // native publication then publishes every TEST-*.xml and only after
-                // publishing renders the verdict (failOnFailure): red, zero-test,
-                // absent and invalid stay distinct and none is counted here again.
+                // Publish HTML first, then judge XML natively, then enforce the saved Maven exit status.
                 publishHTML("JaCoCo unit", "jacoco-html/unit", "**", allowMissing = true)
                 publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
+                sh(requiredVerdictScript("unit"))
             }
         }
         stage("integration") {
@@ -216,15 +304,22 @@ pipeline {
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
-                # The suite runs direct, its status captured; the native
-                # publication after this step renders the verdict over the XML this
-                # attempt wrote (failOnFailure), with no counting or aggregation here.
+                # Run the suite directly and record its status and XML presence for the
+                # combined verdict step after the native JUnit publication renders its verdict.
+                mkdir -p "${'$'}PETCLINIC_WORK_DIR/verdicts"
+                rm -f "${'$'}PETCLINIC_WORK_DIR/verdicts/integration.status"
                 suite_status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="PetClinicIntegrationTests,CrashControllerIntegrationTests" -DfailIfNoTests=false || suite_status=${'$'}?
-                echo integration-maven-status=${'$'}suite_status
+                xml_present=no
+                for report in target/surefire-reports/TEST-*.xml; do
+                  if [ -f "${'$'}report" ]; then xml_present=yes; fi
+                done
+                printf '%s %s\n' "${'$'}suite_status" "${'$'}xml_present" > "${'$'}PETCLINIC_WORK_DIR/verdicts/integration.status"
+                echo integration-maven-status=${'$'}suite_status integration-xml=${'$'}xml_present
             """.trimIndent()))
             if (reasonToSkip("integration") == null) {
                 publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", failOnFailure = true)
+                sh(requiredVerdictScript("integration"))
             }
         }
         stage("containers") {
@@ -243,41 +338,29 @@ pipeline {
                 if [ -d target/surefire-reports ]; then
                   mv target/surefire-reports "${'$'}stale_attempt/surefire-reports"
                 fi
+                mkdir -p "${'$'}PETCLINIC_WORK_DIR/verdicts"
+                rm -f "${'$'}PETCLINIC_WORK_DIR/verdicts/containers.status"
                 containers_engine=absent
                 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then containers_engine=present; fi
                 if [ -n "${'$'}{DOCKER_HOST:-}" ]; then containers_engine=present; fi
                 for socket in /var/run/docker.sock /run/docker.sock /run/podman/podman.sock; do
-                  [ -S "${'$'}socket" ] && containers_engine=present
+                  if [ -S "${'$'}socket" ]; then containers_engine=present; fi
                 done
                 echo containers-engine=${'$'}containers_engine
                 status=0
                 ./mvnw -B -ntp -Dmaven.repo.local="${'$'}PETCLINIC_WORK_DIR/m2" test -Dtest="MySqlIntegrationTests" -DfailIfNoTests=false || status=${'$'}?
-                # The native publication after this step publishes the real XML surefire
-                # wrote, green or red alike, and renders the verdict over it; it is
-                # optional (required = false) because without a container engine
-                # surefire may write nothing and that accredited omission is NOT_RUN,
-                # not a failure. The guards below keep the two no-XML failures the
-                # optional publication cannot see: a red Maven exit, and an engine
-                # present with no report at all. Nothing is counted or aggregated here.
+                # Record facts only; never fail or declare NOT_RUN before the native
+                # publication captures and judges any TEST-*.xml this attempt wrote.
                 xml_present=no
                 for report in target/surefire-reports/TEST-*.xml; do
-                  [ -f "${'$'}report" ] && xml_present=yes
+                  if [ -f "${'$'}report" ]; then xml_present=yes; fi
                 done
+                printf '%s %s %s\n' "${'$'}status" "${'$'}xml_present" "${'$'}containers_engine" > "${'$'}PETCLINIC_WORK_DIR/verdicts/containers.status"
                 echo containers-maven-status=${'$'}status containers-xml=${'$'}xml_present containers-engine=${'$'}containers_engine
-                if [ "${'$'}xml_present" = "no" ] && [ "${'$'}status" != "0" ]; then
-                  echo "Maven failed. See the preceding output." >&2
-                  exit 1
-                fi
-                if [ "${'$'}xml_present" = "no" ] && [ "${'$'}containers_engine" = "present" ]; then
-                  echo "the containers suite wrote no surefire XML" >&2
-                  exit 1
-                fi
-                if [ "${'$'}containers_engine" = "absent" ] && [ "${'$'}status" = "0" ]; then
-                  echo containers=NOT_RUN reason=no-container-engine
-                fi
             """.trimIndent()))
             if (reasonToSkip("containers") == null) {
                 publishJUnitReports("$workDir/project/target/surefire-reports/TEST-*.xml", required = false, failOnFailure = true)
+                sh(containersVerdictScript())
             }
         }
         stage("package") {
@@ -318,8 +401,7 @@ pipeline {
                 echo artifact-jacoco=${'$'}(sha256sum artifacts/jacoco.xml | cut -d' ' -f1)
                 echo artifact-sbom=${'$'}(sha256sum artifacts/bom.json | cut -d' ' -f1)
             """.trimIndent()))
- // No archive step here: the surefire XMLs are published per suite by
- // `publishJUnitReports`; this stage copies only jacoco.xml and bom.json.
+ // Surefire XMLs are published per suite; this stage copies only jacoco.xml and bom.json.
         }
         stage("publish") {
             sh(stageOrSkip("publish", """
